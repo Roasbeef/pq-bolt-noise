@@ -1,0 +1,25 @@
+# 2026/12/07 18:14:28.970666 [TestBitFlipProperty] [rapid] draw scheme: 0
+# 2026/12/07 18:14:28.970669 [TestBitFlipProperty] [rapid] draw act: 2
+# 2026/12/07 18:14:28.970670 [TestBitFlipProperty] [rapid] draw bit: 8
+# 2026/12/07 18:14:28.970900 [TestBitFlipProperty] 
+# 	Error Trace:	/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:104
+# 	            				/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:130
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:458
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:467
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:292
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:207
+# 	            				/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:120
+# 	Error:      	Expected error with "pqnoise: authentication failed" in chain but got nil.
+# 	Test:       	TestBitFlipProperty
+# 	Messages:   	act 2 bit 8
+# 
+v0.4.8#13386506069049531693
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x8c8d5ed72d0a4
+0x8

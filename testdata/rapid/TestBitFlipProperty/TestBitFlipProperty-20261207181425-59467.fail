@@ -1,0 +1,25 @@
+# 2026/12/07 18:14:25.208922 [TestBitFlipProperty] [rapid] draw scheme: 0
+# 2026/12/07 18:14:25.208925 [TestBitFlipProperty] [rapid] draw act: 1
+# 2026/12/07 18:14:25.208925 [TestBitFlipProperty] [rapid] draw bit: 0
+# 2026/12/07 18:14:25.209061 [TestBitFlipProperty] 
+# 	Error Trace:	/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:102
+# 	            				/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:130
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:458
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:467
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:292
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:207
+# 	            				/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:120
+# 	Error:      	Expected error with "pqnoise: unknown handshake version" in chain but got nil.
+# 	Test:       	TestBitFlipProperty
+# 	Messages:   	act 1 bit 0
+# 
+v0.4.8#12047472353313281522
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0

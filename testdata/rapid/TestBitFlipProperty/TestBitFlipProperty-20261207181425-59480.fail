@@ -1,0 +1,28 @@
+# 2026/12/07 18:14:25.919892 [TestBitFlipProperty] [rapid] draw scheme: 1
+# 2026/12/07 18:14:25.919895 [TestBitFlipProperty] [rapid] draw act: 1
+# 2026/12/07 18:14:25.919896 [TestBitFlipProperty] [rapid] draw bit: 9
+# 2026/12/07 18:14:25.920088 [TestBitFlipProperty] 
+# 	Error Trace:	/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:104
+# 	            				/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:130
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:458
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:467
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:292
+# 	            				/Users/roasbeef/gocode/pkg/mod/pgregory.net/rapid@v1.3.0/engine.go:207
+# 	            				/Users/roasbeef/gocode/src/github.com/roasbeef/pq-bolt-noise/machine_test.go:120
+# 	Error:      	Target error should be in err chain:
+# 	            	expected: "pqnoise: authentication failed"
+# 	            	in chain: "act one: kem: invalid ciphertext"
+# 	            		"kem: invalid ciphertext"
+# 	Test:       	TestBitFlipProperty
+# 	Messages:   	act 1 bit 9
+# 
+v0.4.8#11405044160943976296
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0
+0x0
+0x943dab5850d10
+0x9
