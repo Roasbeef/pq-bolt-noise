@@ -1,0 +1,20 @@
+(* Broken on purpose: the responder accepts the initiator's identity once it
+   has processed act three, before any transport message. Initiator
+   authentication must fail. *)
+
+(* MixKey with the secret of act one's static ciphertext. *)
+letfun mix1ck(ck: bitstring, ss: bitstring) = hkck(ck, ss).
+letfun mix1k(ck: bitstring, ss: bitstring) = hkk(ck, ss).
+
+(* MixKey with the secret of act four's static ciphertext. *)
+letfun mix4ck(ck: bitstring, ss: bitstring) = hkck(ck, ss).
+letfun mix4k(ck: bitstring, ss: bitstring) = hkk(ck, ss).
+
+letfun earlyAccept(x: bitstring) = true.
+
+(* Act two's tag check by the initiator. *)
+letfun tag2ok(k: key, h: bitstring, t: bitstring) = adec(k, n0, h, t) = empty.
+
+(* Act three's encryption of the initiator's static key. *)
+letfun sealStatic(k: key, h: bitstring, s: bitstring) = aenc(k, n1, h, s).
+letfun openStatic(k: key, h: bitstring, c: bitstring) = adec(k, n1, h, c).

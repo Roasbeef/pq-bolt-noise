@@ -1,0 +1,21 @@
+(* Identity hiding of the initiator's static key, as an equivalence. Two
+   honest initiators, with keys skI1 and skI2, both public, connect to the
+   honest responder. In one session the adversary cannot tell which of the
+   two it is. Both also run any number of sessions in the open, and the
+   responder answers anyone, including the adversary under keys of its
+   own. Run it through run.sh, which supplies the libraries. *)
+
+free skR: skey [private].
+free skI1: skey [private].
+free skI2: skey [private].
+
+process
+    out(c, pk(skR));
+    out(c, pk(skI1));
+    out(c, pk(skI2));
+    (
+        Initiator(choice[skI1, skI2], pk(skR))
+        | (! Initiator(skI1, pk(skR)))
+        | (! Initiator(skI2, pk(skR)))
+        | (! Responder(skR))
+    )

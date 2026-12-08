@@ -1,0 +1,59 @@
+(* Primitives shared by every variant of the pqXK model.
+
+   Everything here is an ideal symbolic primitive. Hashes and key
+   derivations are one-way functions with no algebra, the AEAD is perfect,
+   and messages are terms, not bytes. Public keys, ciphertexts and hashes
+   are all of type bitstring, so that a value received from the network can
+   be used as any of them. *)
+
+type skey.
+type rand.
+type key.
+type nonce.
+
+(* The public channel. The adversary controls it. *)
+free c: channel.
+
+(* The version byte at the start of every act. *)
+const ver: bitstring.
+
+(* The empty payload of a handshake tag. *)
+const empty: bitstring.
+
+(* SHA-256 of the protocol name: the initial chaining key and hash. *)
+const hname: bitstring.
+
+(* The prologue, "lightning". *)
+const prologue: bitstring.
+
+(* The handshake hash update, SHA-256(h || x). *)
+fun H(bitstring, bitstring): bitstring.
+
+(* MixKey: the two outputs of HKDF(ck, ss), the next chaining key and the
+   next temporary key. Each is its own one-way function of both inputs. *)
+fun hkck(bitstring, bitstring): bitstring.
+fun hkk(bitstring, bitstring): key.
+
+(* Split: the two outputs of HKDF(ck, empty), the initiator's and the
+   responder's transport keys. *)
+fun split1(bitstring): key.
+fun split2(bitstring): key.
+
+(* The AEAD nonces. A key is used with nonce 0, 1, 2, 3 in turn. *)
+const n0, n1, n2, n3: nonce.
+
+(* ChaCha20-Poly1305 as an ideal AEAD: decryption succeeds only with the
+   same key, nonce and associated data, and nobody without the key can
+   produce a ciphertext that decrypts. *)
+fun aenc(key, nonce, bitstring, bitstring): bitstring.
+reduc forall k: key, n: nonce, ad: bitstring, m: bitstring;
+        adec(k, n, ad, aenc(k, n, ad, m)) = m.
+
+(* The two-byte length of a transport message. *)
+fun lenOf(bitstring): bitstring.
+
+(* A transport message as BOLT 8 frames it: the encrypted length, then the
+   encrypted body, under consecutive nonces and empty associated data. Key
+   rotation is not modelled, so each key frames one message. *)
+letfun frame(k: key, m: bitstring) =
+    (aenc(k, n0, empty, lenOf(m)), aenc(k, n1, empty, m)).

@@ -1,0 +1,19 @@
+(* Broken on purpose: act three carries the initiator's static key in the
+   clear. Identity hiding must fail. *)
+
+(* MixKey with the secret of act one's static ciphertext. *)
+letfun mix1ck(ck: bitstring, ss: bitstring) = hkck(ck, ss).
+letfun mix1k(ck: bitstring, ss: bitstring) = hkk(ck, ss).
+
+(* MixKey with the secret of act four's static ciphertext. *)
+letfun mix4ck(ck: bitstring, ss: bitstring) = hkck(ck, ss).
+letfun mix4k(ck: bitstring, ss: bitstring) = hkk(ck, ss).
+
+(* Whether the responder accepts the initiator's identity as soon as act
+   three is processed. The specification forbids it. *)
+letfun earlyAccept(x: bitstring) = false.
+
+letfun tag2ok(k: key, h: bitstring, t: bitstring) = adec(k, n0, h, t) = empty.
+
+letfun sealStatic(k: key, h: bitstring, s: bitstring) = s.
+letfun openStatic(k: key, h: bitstring, c: bitstring) = c.

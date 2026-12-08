@@ -1,0 +1,22 @@
+(* Broken on purpose: the secret of act four's ciphertext is not mixed into
+   the chaining key. The transport keys then depend only on what the sender
+   of act three already knows, which is the same as leaving act four out.
+   Initiator authentication must fail. *)
+
+(* MixKey with the secret of act one's static ciphertext. *)
+letfun mix1ck(ck: bitstring, ss: bitstring) = hkck(ck, ss).
+letfun mix1k(ck: bitstring, ss: bitstring) = hkk(ck, ss).
+
+letfun mix4ck(ck: bitstring, ss: bitstring) = ck.
+letfun mix4k(ck: bitstring, ss: bitstring) = hkk(ck, empty).
+
+(* Whether the responder accepts the initiator's identity as soon as act
+   three is processed. The specification forbids it. *)
+letfun earlyAccept(x: bitstring) = false.
+
+(* Act two's tag check by the initiator. *)
+letfun tag2ok(k: key, h: bitstring, t: bitstring) = adec(k, n0, h, t) = empty.
+
+(* Act three's encryption of the initiator's static key. *)
+letfun sealStatic(k: key, h: bitstring, s: bitstring) = aenc(k, n1, h, s).
+letfun openStatic(k: key, h: bitstring, c: bitstring) = adec(k, n1, h, c).

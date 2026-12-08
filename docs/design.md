@@ -1,7 +1,15 @@
 # pq-bolt-noise: design draft
 
-Date: 2026-12-07. Status: draft for the owner to rule on. Nothing here is
-implemented, and nothing here is proven.
+Date: 2026-12-07. Status: draft for the owner to rule on, now implemented.
+Nothing here is proven.
+
+The wire format this draft led to is specified in
+[spec/pq-transport.md](spec/pq-transport.md), implemented in the package at
+the repository root, and recorded as a decision in
+[ADR-001](adr/001-pqxk-four-acts.md). Where this draft and the spec differ,
+the spec is right. The draft was revised on 2026-12-07 after Post Quantum
+Noise was read; [Corrections](#corrections-after-reading-the-paper) lists
+what changed.
 
 This is the transport companion to
 [pq-sphinx](https://github.com/Roasbeef/pq-sphinx). pq-sphinx replaces the
@@ -12,9 +20,10 @@ the same as there. Keep everything from the BOLT that still works, replace
 the Diffie-Hellman steps with KEM operations, and write the code against an
 interface so that the KEM can be swapped.
 
-How each claim below is known is stated next to it. "Recalled" means it is
-from memory of a paper that has not been re-read for this draft, and has to
-be checked when the paper is ingested.
+How each claim below is known is stated next to it. The first version of
+this draft marked claims about the paper as "recalled", from memory. Each of
+them has since been checked against the paper; the notes are in
+[raw/2026-12-07-pq-noise-paper.md](raw/2026-12-07-pq-noise-paper.md).
 
 ## What BOLT 8 does today
 
@@ -45,7 +54,8 @@ direction.
 
 Post Quantum Noise (Angel, Dowling, Hülsing, Schwabe and Weber,
 [eprint 2022/539](https://eprint.iacr.org/2022/539)) works out the KEM form
-of each Noise pattern. The KEM form of XK is, recalled:
+of each Noise pattern. The KEM form of XK is, as Figure 2 of the paper
+gives it:
 
 ```text
 pqXK:
@@ -93,7 +103,9 @@ encrypted under keys that include the act four secret. In the diagram's
 terms, the first transport message from the initiator plays the role that
 the act three tag plays in BOLT 8.
 
-Two ways to arrange this, for the owner to pick:
+Two ways to arrange this were offered to the owner. The spec takes both
+at once: the state machine has four explicit acts, and the responder may
+send act four and its `init` in one flight.
 
 1. **Four explicit acts.** The handshake is done when the initiator has
    processed act four. Simple to specify and to model. One more half round
@@ -117,16 +129,18 @@ layout of a version byte and a 16-byte tag per act:
 | 4 | version, encrypted ct, tag | 1 + C + 16 + 16 | 1,121 | 1,169 | 3,105 |
 | Total | | | 5,732 | 5,972 | 14,756 |
 
-The byte columns are arithmetic on the public key and ciphertext sizes in
-the pq-sphinx README (1,184 and 1,088 for ML-KEM-768, 1,232 and 1,136 for
-the secp384k1 hybrid, 2,720 and 3,072 for Kaiburr-1792). They were not
-produced by code. BOLT 8's total is 166 bytes. The handshake happens once
+The byte columns were first worked out by hand from the public key and
+ciphertext sizes in the pq-sphinx README (1,184 and 1,088 for ML-KEM-768,
+1,232 and 1,136 for the secp384k1 hybrid, 2,720 and 3,072 for
+Kaiburr-1792). `make sizes` now prints them from the code, and every value
+in this table matches its output; the spec has the full table. BOLT 8's total is 166 bytes. The handshake happens once
 per connection, so even the largest row is small next to one onion packet.
 
-Whether the act four ciphertext is encrypted, as the table assumes, follows
-Post Quantum Noise as recalled: it encrypts static-key ciphertexts whenever
-a key is available, because a ciphertext can reveal which public key it was
-made for unless the KEM is anonymous.
+The act four ciphertext is encrypted, as the table assumes. Post Quantum
+Noise encrypts a static-key ciphertext whenever a key is available
+(Section 2.1 and Algorithm 1 of the paper). The reason this draft first gave,
+that a ciphertext can reveal which public key it was made for unless the
+KEM is anonymous, is not stated in the parts of the paper that were read.
 
 ## Hybrid, and why not keep the DH
 
@@ -193,9 +207,11 @@ KEM to implement and audit.
 ## What the KEM must provide
 
 The static-key encapsulations need IND-CCA security, since the same static
-key answers many handshakes. The ephemeral key is used once, so IND-CPA
-would do there, but using one scheme for both keeps the code and the
-audit smaller.
+key answers many handshakes. The ephemeral key is used once. This draft
+first said IND-CPA would do there; the paper's theorems use IND-CCA with a
+single decapsulation query (IND-1CCA) for the ephemeral KEM, which IND-CPA
+does not give. Using one IND-CCA scheme for both keys satisfies both and
+keeps the code and the audit smaller.
 
 ML-KEM rejects implicitly: a bad ciphertext decapsulates to a pseudorandom
 secret instead of an error. In this handshake that shows up as a failed tag
@@ -210,10 +226,15 @@ ciphertext-dependent failure wraps one error, for this reason.
 pq-bolt-noise/
   *.go        Package pqnoise: the handshake state machine and the
               transport cipher. Imports no concrete KEM.
-  suite.go    A Suite: a kem.Scheme, an AEAD constructor, a hash.
+  params.go   Params: a version byte and a kem.Scheme. The AEAD and the
+              hash are BOLT 8's and are not parameters.
   docs/       Spec, design, formal model, decision records.
-  testdata/   Handshake vectors, one set per suite.
+  testdata/   Handshake vectors, one set per vector KEM.
 ```
+
+This is the layout that was built, except that the draft first proposed a
+`Suite` with an AEAD constructor and a hash. Those stayed fixed, since the
+symmetric layer is BOLT 8's.
 
 The package takes a `kem.Scheme`. The recommendation is to import
 `github.com/roasbeef/pq-sphinx/kem` and not to copy it, so that there is one
@@ -235,9 +256,10 @@ The same ladder as pq-sphinx, shortest step first:
 2. A ProVerif model of pqXK with the properties BOLT 8 relies on: secrecy
    of transport keys, authentication of the responder after act two,
    authentication of the initiator after act four, and identity hiding for
-   the initiator. Post Quantum Noise comes with symbolic and computational
-   analysis of its patterns (recalled); the model here checks that this
-   protocol is that pattern, with the BOLT 8 framing added.
+   the initiator. Post Quantum Noise comes with a computational analysis of
+   its patterns; this draft first said symbolic as well, which the paper
+   does not have. The model here checks this protocol, with the BOLT 8
+   framing, symbolically.
 3. The shared-key question above, in the same model.
 
 ## Not in scope
@@ -249,12 +271,32 @@ connection where a KEM ciphertext does the same job in about one.
 
 ## Open questions
 
-- Is pqXK recalled correctly, including which ciphertexts are encrypted?
-  Ingest eprint 2022/539 before writing the spec.
-- Act four as its own flight or with `init`.
+- Answered: pqXK was recalled correctly, and static-key ciphertexts are
+  encrypted when a key exists. See the corrections below.
+- Answered: act four is its own act and may share a flight with `init`.
 - One static KEM key or two.
 - The node URI format.
 - Whether a responder under load needs a cheaper act one. Decapsulation
   cost is tens of microseconds for the lattice sets (pq-sphinx benchmarks),
   so probably not, but act one is 2,289 bytes before anything is
   authenticated.
+
+## Corrections after reading the paper
+
+Made on 2026-12-07, after the paper was read (notes in
+[raw/2026-12-07-pq-noise-paper.md](raw/2026-12-07-pq-noise-paper.md)).
+
+| Draft said | The paper says | Status |
+|---|---|---|
+| pqXK is `-> skem, e`, `<- ekem`, `-> s`, `<- skem` after `<- s` | The same (Figure 2). | Confirmed. |
+| Static-key ciphertexts are encrypted when a key exists | The same (Section 2.1, Algorithm 1). Ephemeral-key ciphertexts never are. | Confirmed. |
+| The reason is that a ciphertext may reveal its public key | Not stated in the parts read. | Reason withdrawn. |
+| IND-CPA would do for the ephemeral key | The theorems use IND-1CCA for the ephemeral KEM. | Corrected above. |
+| The paper has symbolic and computational analysis | Computational only, in the parts read. | Corrected above. |
+| Nothing on bad randomness | SEEC, a static secret mixed into all randomness (Section 2.2). | Added to the spec as a recommendation. |
+
+The paper's generated pseudocode for pqXK also differs from the Noise
+processing rules that this draft and BOLT 8 assume, in how `e`, act three
+and the end of act four are handled. The spec keeps the Noise and BOLT 8
+rules and lists each difference under "Choices the source does not
+settle".
