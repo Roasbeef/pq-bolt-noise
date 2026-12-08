@@ -1,7 +1,8 @@
 # Handoff
 
-Date: 2026-12-07. Nothing in this tree is committed yet; the whole body of
-work below sits in the working tree for the owner to review.
+Date: 2026-12-07. The body of work below is committed on `main` up to
+`fe3be1b`. The wiki layer added later the same day was in the working tree
+when this line was revised. `git status` is the check; do not assume.
 
 ## Where the tree is
 

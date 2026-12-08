@@ -1,0 +1,51 @@
+---
+title: Testing
+type: implementation
+updated: 2026-12-07
+sources: [docs/next.md, README.md, machine_test.go, transport_test.go, vectors_test.go, fuzz_test.go, seec_test.go, example_test.go, testdata/vectors.json]
+---
+
+# Testing
+
+All of this was run on 2026-12-07 unless noted. `make check` passes, with
+coverage at 99.7% of statements. The one uncovered branch is a non-ciphertext
+error from `Decapsulate`, which no implemented scheme returns for a key of its
+own type (stated in the handoff).
+
+## What each group establishes
+
+| Tests | What they establish |
+|---|---|
+| `TestHandshakeAllSchemes`, `TestDeterministic` | Both ends derive the same keys and hashes for all 14 schemes in `kem.All()`, the acts have the spec's lengths, messages flow both ways. |
+| `TestBitFlipProperty`, `TestBitFlipFields`, `TestBitFlipExhaustive` | A flipped bit anywhere in an act is rejected: every bit of every act for DHKEM-secp256k1, the first and last bit of every field for three schemes, random bits by a property test. The tags are 16 bytes in acts of thousands, which is why the field edges are flipped; keep `TestBitFlipFields` in step when a field is added. |
+| `TestWrongResponderStatic`, `TestMismatchedParams`, `TestActLengths`, `TestOutOfOrder`, `TestNewMachineErrors` | Wrong static key, wrong version or protocol name, truncated and overlong acts, out-of-order and repeated calls, bad constructor input. |
+| `TestRemoteStaticGate`, `TestInitiatorImpersonation`, `TestBadKeyWithValidTag`, `TestActThreeStaticTagChecked` | The [initiator is not authenticated](../concepts/four-acts-and-initiator-authentication.md) until its first transport message, and a forged act built over a skipped secret fails. |
+| `TestExplicitRejectionIsAuth`, `TestDecapFailureNotSkipped`, `TestRandomnessFailure` | [Decapsulation failures](../concepts/kem-requirements.md) surface as `ErrAuth` and are never skipped. |
+| `TestBolt8TransportVectors` | The symmetric layer reproduces BOLT 8's message encryption vectors. |
+| `TestMaxMessage`, `TestKeyRotation`, `TestTamperedMessage`, `TestReadBodyChecks`, `TestIOErrors` | The largest message, rotation on both ends, and transport error paths. |
+| `TestVectors` | Regenerates every field of `testdata/vectors.json` from the inputs the file records. |
+| `TestSEECReader` | The [SEEC](../concepts/seec.md) reader's behavior. |
+| `FuzzRecvActOne`, `FuzzRecvActFour` | Neither reader panics or accepts anything but the honest act. `make fuzz` ran 30 seconds each, no failure. |
+
+## Vectors
+
+`testdata/vectors.json` holds one handshake each for ML-KEM-768,
+DHKEM-secp384k1+ML-KEM-768 and DHKEM-P521+ML-KEM-768: the seeds, keys, `ck`
+and `h` after each act, the four acts, both transport keys, and messages that
+cross both key rotations (messages 0, 1, 500, 501, 1000 and 1001 of 1,002).
+The vectors are self-generated. They catch regressions, not a shared
+misreading of the spec, and no independent implementation has consumed them.
+
+## Mutation check
+
+A scripted pass removed 33 rejecting checks one at a time and ran the tests.
+Every removal made a test fail except one: in `RecvActFour`, the tag check on
+the encrypted ciphertext. With it removed the ciphertext comes back nil, and
+every implemented KEM rejects a nil ciphertext as the wrong length, which
+surfaces as the same `ErrAuth`. The check stays, since going on with no
+ciphertext is wrong whatever the KEM does.
+
+## Review
+
+One read-only review in fresh context compared each act of the spec with the
+code step by step and found no disagreement.

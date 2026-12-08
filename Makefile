@@ -33,7 +33,8 @@ sizes:
 vectors:
 	go test -run TestVectors -update .
 
-# Check that relative links in the docs resolve.
+# Check that relative links in the docs resolve, and that wiki pages have
+# frontmatter, an inbound link and a line in docs/index.md.
 doc-check:
 	@bash scripts/doc_check.sh
 

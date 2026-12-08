@@ -45,3 +45,31 @@ send act three's static key in the clear.
 
 Added a section to `docs/next.md`: peer static keys come from gossip, and
 only the node URI case is left open.
+
+## [2026-12-07] change | Bring the docs to the wiki layout
+
+Added the layers pq-sphinx has: `docs/index.md` as the catalog, four more
+pointers in `docs/raw/` (BOLT 8, the Noise framework, Delving Bitcoin 3338,
+and pq-sphinx's `kem` package), and `docs/wiki/` with an overview, the open
+questions, eight concept pages, five source pages and three implementation
+pages. `AGENTS.md` gained "The wiki" section with the frontmatter, the link
+rules and the ingest, query and lint workflows, and its layout block was
+updated. `scripts/doc_check.sh` now also fails on a wiki page without
+frontmatter or without an inbound link, besides one missing from the index.
+No existing document, spec, ADR or code was changed in meaning. The raw
+pointers record only what the existing documents say was read; where they do
+not say, the pointer says it is unclear.
+
+## [2026-12-07] lint | First wiki lint pass
+
+Ran `make check`, `make sizes` and the extended doc check; all pass. Checked
+the new pages against the spec, the design draft, the ADR, the handoff and the
+README. Found four stale or inconsistent statements, recorded in
+`docs/wiki/open-questions.md` and not edited in place: `docs/next.md` says
+nothing is committed though four commits exist; `docs/design.md` says P-521 is
+"being added" though it is implemented; the design draft's recommendations on
+one key and the URI read as decisions beside an ADR and handoff that leave
+them open; and four rapid `.fail` files from an earlier version of
+`TestBitFlipProperty` are committed under `testdata/rapid/`. Confirmed that
+the doc check fails on a page with missing frontmatter, one missing from the
+index, and one with no inbound link, using throwaway pages that were removed.

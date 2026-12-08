@@ -145,7 +145,7 @@ KEM is anonymous, is not stated in the parts of the paper that were read.
 ## Hybrid, and why not keep the DH
 
 pq-sphinx already has hybrid KEMs: a DHKEM over secp256k1, secp384k1 or
-(being added) P-521, paired with a lattice KEM through a split-key PRF
+P-521, paired with a lattice KEM through a split-key PRF
 combiner, behind the same `kem.Scheme` interface. If the handshake is
 written against that interface, a hybrid handshake costs no extra design.
 pqXK over a hybrid KEM holds as long as either half of the KEM holds, by

@@ -125,6 +125,7 @@ Not checked:
 
 ## Documents
 
+- [Index](docs/index.md): the catalog of every document, including the wiki.
 - [Specification](docs/spec/pq-transport.md): the draft wire format.
 - [Design draft](docs/design.md): the reasoning, with corrections after
   reading the paper.
@@ -142,7 +143,7 @@ and the KEM implementations, pq-lightning-channels for the channel type.
 ## Checks
 
 ```sh
-make check     # gofmt, vet, race tests, coverage, doc links
+make check     # gofmt, vet, race tests, coverage, doc and wiki check
 make fuzz      # the two fuzz targets
 make sizes     # the act size table
 make proverif  # the ProVerif model (needs ProVerif 2.05)
