@@ -1,8 +1,9 @@
 # Handoff
 
 Date: 2026-12-07. The body of work below is committed on `main` up to
-`fe3be1b`. The wiki layer added later the same day was in the working tree
-when this line was revised. `git status` is the check; do not assume.
+`fe3be1b`. The wiki layer and the expanded README were added in the commits
+after it, and all of them are pushed. `git status` and
+`git log origin/main..main` are the check; do not assume.
 
 ## Where the tree is
 
