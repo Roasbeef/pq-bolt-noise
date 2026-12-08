@@ -8,17 +8,28 @@ This is a research implementation of a draft. No suite or version byte is
 assigned, nothing about its security is proven, and it has had no review
 beyond what is listed below. Don't run a node on it.
 
-## What it is
+## Why
 
-BOLT 8 is `Noise_XK_secp256k1_ChaChaPoly_SHA256`: three acts, three
-elliptic curve Diffie-Hellman results mixed into the keys. An attacker that
-records a handshake and later solves the discrete logarithm problem reads
-the link.
+[BOLT 8](https://github.com/lightning/bolts/blob/master/08-transport.md)
+secures the link between two Lightning nodes with
+`Noise_XK_secp256k1_ChaChaPoly_SHA256`. Its three acts mix three elliptic
+curve Diffie-Hellman results into a chaining key: `es` in act one, `ee` in
+act two and `se` in act three. Everything after that is symmetric. The
+public keys in the handshake, the node's static key and both ephemeral
+keys, are secp256k1 points, and the same curve is what authenticates each
+end. An attacker that records a handshake today and later solves the
+discrete logarithm problem recovers all three results, and with them the
+transport keys, every message on the link and the identity of the
+initiator.
 
-A KEM can't stand in for Diffie-Hellman token for token, because only the
-key's owner can decapsulate. Post Quantum Noise
-([eprint 2022/539](https://eprint.iacr.org/2022/539)) gives the KEM form of
-XK, pqXK, and this repository frames it the way BOLT 8 frames XK:
+A KEM can't stand in for Diffie-Hellman token for token. Only the owner of
+a public key can decapsulate, and only the encapsulating side picks the
+secret, so each Diffie-Hellman result becomes a ciphertext that travels one
+way. [Post Quantum Noise](https://eprint.iacr.org/2022/539) gives the KEM
+form of every Noise pattern, and the form of XK is pqXK. The third result,
+`se`, has no direct replacement: the responder can encapsulate to the
+initiator's static key only after act three has delivered it. So pqXK has
+four messages, and this repository frames them the way BOLT 8 frames XK:
 
 ```text
 act 1  ->  version | ct to responder's static key | ephemeral pk | tag
@@ -27,22 +38,45 @@ act 3  ->  version | encrypted static pk of initiator | tag
 act 4  <-  version | encrypted ct to initiator's static key | tag
 ```
 
-The fourth act is new. The responder can only encapsulate to the
-initiator's static key after act three has delivered it, so the initiator
-is authenticated one message later than in BOLT 8: by its first transport
-message, which is its `init`. The responder can send act four and its own
-`init` in one flight. Everything symmetric is BOLT 8's, byte for byte, and
-the transport layer reproduces BOLT 8's own message encryption vectors.
+pqXK was chosen over the alternative of keeping XK over secp256k1 and
+adding one ephemeral KEM exchange (the Noise hybrid forward secrecy
+extension). That alternative keeps three acts and changes little on the
+wire, but it makes only confidentiality post-quantum and leaves the
+authentication of both ends on secp256k1. A hybrid KEM inside pqXK gives
+the "either half holds" property to confidentiality and authentication
+alike. The reasoning is in [ADR-001](docs/adr/001-pqxk-four-acts.md). It
+leans on the doubt about secp256k1 in the
+[base-layer proposal](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338)
+that pq-sphinx also follows.
+
+## The fourth act
+
+The initiator is authenticated one message later than in BOLT 8: by its
+first transport message, which is its `init`. The responder can send act
+four and its own `init` in one flight, so the extra act costs no round trip
+before the responder's first message and half a round trip before the
+initiator's. The ProVerif model shows that this flight is not forward secret against
+an attacker who impersonated the initiator and later learns its static
+key, so the spec limits it to what the responder would send to anyone
+claiming that key.
+
+Everything symmetric is BOLT 8's, byte for byte, and the transport layer
+reproduces BOLT 8's own message encryption vectors. The KEM's name is part
+of the protocol name, so each suite derives its own keys.
+
+## The KEM is a parameter
 
 The KEM is a `kem.Scheme` from
-[pq-sphinx](https://github.com/Roasbeef/pq-sphinx), the same interface its
-onion uses, so ML-KEM, Kaiburr and the classical-plus-lattice hybrids over
-secp256k1, secp384k1 and P-521 all work with no change here.
+[pq-sphinx](https://github.com/Roasbeef/pq-sphinx), the interface its onion
+uses, and this package never names a scheme or branches on one. ML-KEM,
+Kaiburr and the hybrids over secp256k1, secp384k1 and P-521 all work with
+no change here. One KEM serves for ephemeral and static keys and must be
+IND-CCA.
 
 ## Sizes
 
 From `make sizes`, which calls the functions the handshake uses (selected
-rows):
+rows; the command prints 14 schemes besides BOLT 8):
 
 | Scheme | P | C | Act 1 | Act 2 | Act 3 | Act 4 | Total |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -56,7 +90,8 @@ rows):
 
 The acts are `1+C+P+16`, `1+C+16`, `1+P+32` and `1+C+32` bytes for public
 key size `P` and ciphertext size `C`. The spec has every implemented
-scheme. A handshake happens once per connection.
+scheme. A handshake happens once per connection. For ML-KEM-768 the
+four acts total 5,732 bytes against BOLT 8's 166.
 
 ## Use
 
@@ -110,7 +145,9 @@ Checked in a symbolic model ([ProVerif](docs/formal/proverif/README.md)):
 responder and initiator authentication as injective agreement, secrecy and
 forward secrecy of transport messages, and identity hiding of the initiator
 as an equivalence, with broken variants that fail. That model treats every
-primitive as ideal and is not a proof.
+primitive as ideal and is not a proof. The results are the ones the handoff
+records for 2026-12-07 (ProVerif 2.05, eight variants, 49 seconds). They
+were not rerun for this revision of the README.
 
 Not checked:
 
@@ -122,6 +159,14 @@ Not checked:
 - Nothing about timing. The KEM code is pq-sphinx's, which has had no
   constant-time audit, and secrets are not zeroized.
 - No `net.Conn` wrapper, listener, or interoperation with lnd.
+- Denial of service: act one costs the responder one decapsulation before
+  anything is authenticated, and no cheaper first act is specified.
+
+The open questions (one static key or two, the node URI format, the version
+byte, the responder's first flight, and the gaps above) are in
+[the open questions page](docs/wiki/open-questions.md) and are tracked as
+[GitHub issues](https://github.com/Roasbeef/pq-bolt-noise/issues) in this
+repository.
 
 ## Documents
 
@@ -136,9 +181,41 @@ Not checked:
 - [Handoff](docs/next.md): where things stand and what is open.
 - [Paper notes](docs/raw/2026-12-07-pq-noise-paper.md): what was read of
   Post Quantum Noise and where.
+- [Wiki overview](docs/wiki/overview.md) and
+  [open questions](docs/wiki/open-questions.md): the knowledge base built
+  from the sources, and what is undecided.
+- [Log](docs/log.md): the append-only record of ingests, lint passes and
+  changes.
 
-Related: [pq-sphinx](https://github.com/Roasbeef/pq-sphinx) for the onion
-and the KEM implementations, pq-lightning-channels for the channel type.
+## Siblings
+
+This repository is the transport handshake. The other three replace other
+classical pieces of Lightning, each with its own draft:
+[pq-sphinx](https://github.com/Roasbeef/pq-sphinx) for onion routing, which
+also supplies the KEM interface and implementations used here,
+[pq-lightning-gossip](https://github.com/Roasbeef/pq-lightning-gossip) for
+gossip, and
+[pq-lightning-channels](https://github.com/Roasbeef/pq-lightning-channels)
+for the channel state machine.
+
+## Layout
+
+```text
+*.go             Package pqnoise: the handshake and transport machine.
+cmd/actsize/     Prints the act size table.
+testdata/        Test vectors, and rapid regression files.
+scripts/         The doc check.
+docs/
+  spec/          The draft wire format.
+  adr/           Decision records.
+  formal/        The ProVerif model, its runner and expected results.
+  raw/           Sources, or pointers to them.
+  wiki/          Concept, implementation and source pages.
+  design.md      The design draft.
+  next.md        The handoff.
+  index.md       Catalog of every document.
+  log.md         Append-only record of changes.
+```
 
 ## Checks
 
@@ -146,8 +223,11 @@ and the KEM implementations, pq-lightning-channels for the channel type.
 make check     # gofmt, vet, race tests, coverage, doc and wiki check
 make fuzz      # the two fuzz targets
 make sizes     # the act size table
-make proverif  # the ProVerif model (needs ProVerif 2.05)
+make proverif  # the ProVerif model (needs ProVerif 2.05; not part of check)
 ```
+
+`make check` needs only Go. `make fuzz` ran 30 seconds per target on
+2026-12-07 with no failure.
 
 ## License
 

@@ -73,3 +73,14 @@ them open; and four rapid `.fail` files from an earlier version of
 `TestBitFlipProperty` are committed under `testdata/rapid/`. Confirmed that
 the doc check fails on a page with missing frontmatter, one missing from the
 index, and one with no inbound link, using throwaway pages that were removed.
+
+## [2026-12-07] change | Expand the README
+
+Added to `README.md` a "Why" section on what BOLT 8's handshake loses to a
+quantum attacker and why pqXK was chosen over XK with the hybrid forward
+secrecy extension, a section on the fourth act, a siblings section, a layout
+tree, the link to the open questions and the GitHub issues, and a note that
+the ProVerif results were not rerun. Reran `make check`, `make sizes` and
+`make fuzz`; every number in the README matches their output. No spec, ADR or
+code changed. Left unedited and noted in the report: `docs/next.md` still
+names `fe3be1b` as the head and describes the wiki layer as uncommitted.
