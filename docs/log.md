@@ -40,3 +40,8 @@ A broken variant that leaves act one's static secret out of the chaining
 key did not terminate in ten minutes, for the trace queries or for the
 equivalence, and was replaced by variants that skip act two's tag check and
 send act three's static key in the clear.
+
+## [2026-12-07] change | Record the owner ruling on learning peer keys
+
+Added a section to `docs/next.md`: peer static keys come from gossip, and
+only the node URI case is left open.

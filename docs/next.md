@@ -63,6 +63,14 @@ settle". Revisit only with a reason the ADR does not already weigh.
 - The KEM name is part of the protocol name.
 - SEEC recommended, not required.
 
+## Owner ruling, 2026-12-07
+
+A node learns a peer's static KEM key from gossip. The existing gossip
+network bootstraps the new one, and today's `node_announcement` can carry
+the key in a TLV, so this repository needs no mechanism of its own for
+that. The one case left is a node that was never announced and is reached
+by URI, which is the node URI format item below.
+
 ## What is open
 
 - **One static KEM key or two.** Whether the transport static key is also
