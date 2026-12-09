@@ -24,7 +24,7 @@ cd "$(dirname "$0")"
 
 # Dependencies first: every file requires Handshake.ec, and Secrecy.ec
 # requires Schedule.ec.
-files=(Handshake Schedule Secrecy LeakAttack)
+files=(Handshake Schedule Secrecy LeakAttack Accept)
 
 if [ -n "${EASYCRYPT:-}" ]; then
 	ec=($EASYCRYPT)
