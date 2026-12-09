@@ -149,6 +149,27 @@ primitive as ideal and is not a proof. The results are the ones the handoff
 records for 2026-12-07 (ProVerif 2.05, eight variants, 49 seconds). They
 were not rerun for this revision of the README.
 
+A [joint ProVerif model](docs/formal/proverif/shared-key/README.md) runs this
+handshake and pq-sphinx's onion under one static KEM key and finds no
+cross-protocol attack in the symbolic model. It too is symbolic and not a
+proof; the computational question is open.
+
+Proven in Lean ([the handshake in Lean](docs/formal/lean/README.md)), as
+functional statements over abstract primitives and not as security
+properties: correctness given KEM round trips, transcript agreement,
+rejection of altered acts unless a named hash collision or AEAD forgery
+occurs, and the transport nonce and rekey schedule. The model's hash chain,
+split and transport encryption are also checked against
+`testdata/vectors.json`.
+
+Proven in EasyCrypt ([the EasyCrypt proof](docs/formal/easycrypt/README.md)),
+computationally and for classical adversaries only: with one initiator and
+one responder session, the initiator's transport keys at acceptance cannot
+be told from random while the responder's static key is secret, under the
+KEM's IND-CCA security and two assumptions on HKDF. It says nothing about
+authentication, forward secrecy, the responder's keys or more than one
+session, and it does not cover the hybrid suites as stated.
+
 Not checked:
 
 - No security proof of this protocol. Post Quantum Noise proves its
@@ -178,6 +199,9 @@ repository.
   XK with the hybrid forward secrecy extension.
 - [ProVerif model](docs/formal/proverif/README.md): what is and is not
   modelled, and the results.
+- [Lean model](docs/formal/lean/README.md) and
+  [EasyCrypt proof](docs/formal/easycrypt/README.md): what each proves and
+  what it does not.
 - [Handoff](docs/next.md): where things stand and what is open.
 - [Paper notes](docs/raw/2026-12-07-pq-noise-paper.md): what was read of
   Post Quantum Noise and where.
@@ -208,7 +232,8 @@ scripts/         The doc check.
 docs/
   spec/          The draft wire format.
   adr/           Decision records.
-  formal/        The ProVerif model, its runner and expected results.
+  formal/        The ProVerif models, the Lean model and the EasyCrypt
+                 proof, each with its runner.
   raw/           Sources, or pointers to them.
   wiki/          Concept, implementation and source pages.
   design.md      The design draft.
@@ -224,6 +249,9 @@ make check     # gofmt, vet, race tests, coverage, doc and wiki check
 make fuzz      # the two fuzz targets
 make sizes     # the act size table
 make proverif  # the ProVerif model (needs ProVerif 2.05; not part of check)
+make proverif-shared-key  # the joint model with the onion (about nine minutes)
+make lean      # the Lean model (needs elan; not part of check)
+make easycrypt # the EasyCrypt proof (needs EasyCrypt; not part of check)
 ```
 
 `make check` needs only Go. `make fuzz` ran 30 seconds per target on

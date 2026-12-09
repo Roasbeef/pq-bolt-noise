@@ -1,8 +1,8 @@
 ---
 title: Open questions
 type: questions
-updated: 2026-12-07
-sources: [docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
+updated: 2026-12-08
+sources: [docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
 ---
 
 # Open questions
@@ -20,12 +20,15 @@ the pq-sphinx onion key. One key saves a public key (1,184 bytes for
 ML-KEM-768) in every `node_announcement`. The design draft recommends one
 key, conditional on modelling it, because an IND-CCA KEM stays secure under a
 decapsulation oracle and the two protocols derive keys under different
-labels. The ProVerif model does not share a key between the two protocols, so
-the claim is unchecked. Blocks: the layout of `node_announcement` and the
-choice of key types. Discussed in
+labels. A joint ProVerif model with one key used by both protocols finds no
+attack; without the key separation and with the onion's replay tag
+published, it breaks responder authentication. That is symbolic only, and
+joint security in a computational model is unproven. Blocks: the layout of
+`node_announcement` and the choice of key types. Discussed in
 [node keys](concepts/node-keys-and-discovery.md), the design draft's "Node
-identity and keys", and [next.md](../next.md). Next step in the handoff: a
-ProVerif variant with one key used by both protocols.
+identity and keys", [next.md](../next.md) and the
+[joint model's README](../formal/proverif/shared-key/README.md). The choice
+is the owner's.
 Tracked in [#1](https://github.com/Roasbeef/pq-bolt-noise/issues/1).
 
 **Node URI format.** XK needs the responder's whole public key before act
@@ -48,6 +51,11 @@ byte is reserved. The vectors use version 1 as a placeholder. A version other
 than 0 makes a BOLT 8 node fail on the first byte of act one and lets a
 node that speaks both protocols tell them apart. The transport should use the
 suite the onion uses, so this is tied to the same open decision in pq-sphinx.
+The Lean and EasyCrypt work found independently that the version byte is
+compared but never hashed into the transcript (`transcript_version` in the
+[Lean model](../formal/lean/README.md)). With one suite that is harmless,
+since a changed byte only aborts; with several versions sharing a protocol
+name, the transcript hash could not tell them apart.
 Blocks: a final spec and interoperation. Discussed in the spec's "Suites" and
 "Not yet specified", and in [KEM requirements](concepts/kem-requirements.md).
 Tracked in [#3](https://github.com/Roasbeef/pq-bolt-noise/issues/3).
@@ -74,8 +82,11 @@ Tracked in [#5](https://github.com/Roasbeef/pq-bolt-noise/issues/5).
 **Whether Post Quantum Noise's proof carries over.** The spec departs from
 the paper's generated pseudocode in the points of its "Choices the source
 does not settle" table, and nobody has checked that the computational proof
-applies to those choices. The proofs in the paper were not read here. Blocks:
-any claim of computational security. Discussed in
+applies to those choices. The proofs in the paper were not read here. The
+[EasyCrypt proof](../formal/easycrypt/README.md) proves one narrow
+property directly for the spec, initiator key secrecy for one session on
+each side, and lists the departures that would matter to a full proof.
+Blocks: any claim of computational security. Discussed in
 [security properties](concepts/security-properties.md) and the spec.
 Tracked in [#6](https://github.com/Roasbeef/pq-bolt-noise/issues/6).
 

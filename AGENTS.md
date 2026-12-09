@@ -30,6 +30,9 @@ docs/
   log.md             Append-only record of ingests, queries, lints and changes.
   spec/              The normative wire format.
   formal/proverif/   The ProVerif model, its runner and expected results.
+    shared-key/      The joint model with pq-sphinx's onion under one key.
+  formal/lean/       The Lean model of the handshake and its vector check.
+  formal/easycrypt/  The EasyCrypt proof of initiator key secrecy.
   adr/               Decision records, append-only numbering.
   raw/               Sources, or pointers to them. Read them, never edit.
   wiki/              Pages maintained by the agent.
@@ -145,7 +148,13 @@ make fuzz      # the two fuzz targets, 30 seconds each
 make sizes     # the act size table
 make vectors   # rewrite testdata/vectors.json, deliberately
 make proverif  # the ProVerif model (needs ProVerif 2.05)
+make proverif-shared-key  # the joint model, about nine minutes
+make lean      # the Lean model and its vector check (needs elan)
+make easycrypt # the EasyCrypt proof (needs EasyCrypt and Alt-Ergo)
 ```
+
+None of the formal targets is part of `make check`. Each one's README says
+what it proves and what it does not.
 
 ProVerif lives in the opam switch `pq-formal` on the development machine;
 `run.sh` finds it there, or through `$PROVERIF`, or on the path.
