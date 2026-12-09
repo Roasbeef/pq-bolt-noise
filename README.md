@@ -119,7 +119,7 @@ These lines are taken from `Example` in `example_test.go`, which compiles
 and runs under `go test` with its output checked. Reading acts off a
 connection, timeouts and the `net.Conn` wrapper are left to the caller.
 
-## What's been checked, and what hasn't
+## Formal Verification & Testing
 
 Checked by tests that run in `make check`:
 
