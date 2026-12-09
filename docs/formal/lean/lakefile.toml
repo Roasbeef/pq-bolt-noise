@@ -1,0 +1,20 @@
+name = "pqnoise"
+defaultTargets = ["PqNoise", "PqNoiseVectors"]
+
+# The model of the handshake and its theorems. Precompiled so that the
+# vector check runs the model's functions as native code.
+[[lean_lib]]
+name = "PqNoise"
+precompileModules = true
+
+# SHA-256, HMAC, HKDF and ChaCha20-Poly1305, written to run the model's
+# hash chain, split and transport functions on the Go test vectors.
+# Precompiled so that the vector check runs as native code.
+[[lean_lib]]
+name = "PqNoiseHarness"
+precompileModules = true
+
+# The check of the model against testdata/vectors.json. Its #guard
+# commands fail the build on a mismatch.
+[[lean_lib]]
+name = "PqNoiseVectors"

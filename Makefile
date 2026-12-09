@@ -1,6 +1,6 @@
 # Gates for this repository. AGENTS.md says when to run which.
 
-.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif
+.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif lean lean-vectors
 
 # The full gate. Run before calling any change done.
 check: fmt-check vet race doc-check
@@ -42,3 +42,16 @@ doc-check:
 # expected files. Needs ProVerif 2.05; not part of check.
 proverif:
 	@bash docs/formal/proverif/run.sh
+
+# Build the Lean model of the handshake, prove its theorems, and check it
+# against testdata/vectors.json. Fails first if the generated data file is
+# stale. Needs Go and elan; not part of check. docs/formal/lean/README.md
+# says what is proven.
+lean:
+	@go run ./docs/formal/lean/gen 2>/dev/null | diff -q - docs/formal/lean/PqNoiseVectors/Data.lean >/dev/null \
+		|| (echo "docs/formal/lean/PqNoiseVectors/Data.lean is stale: run make lean-vectors" && exit 1)
+	cd docs/formal/lean && lake build
+
+# Rewrite the Lean data file from testdata/vectors.json.
+lean-vectors:
+	go run ./docs/formal/lean/gen > docs/formal/lean/PqNoiseVectors/Data.lean
