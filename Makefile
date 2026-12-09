@@ -1,6 +1,6 @@
 # Gates for this repository. AGENTS.md says when to run which.
 
-.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif lean lean-vectors
+.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif lean lean-vectors easycrypt
 
 # The full gate. Run before calling any change done.
 check: fmt-check vet race doc-check
@@ -55,3 +55,10 @@ lean:
 # Rewrite the Lean data file from testdata/vectors.json.
 lean-vectors:
 	go run ./docs/formal/lean/gen > docs/formal/lean/PqNoiseVectors/Data.lean
+
+# Check the EasyCrypt proof that the initiator's transport keys are secret
+# while the responder's static key is, and its negative control, and compare
+# the printed statements with the expected files. Needs EasyCrypt; not part
+# of check. Takes under a minute.
+easycrypt:
+	@bash docs/formal/easycrypt/run.sh

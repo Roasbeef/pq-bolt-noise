@@ -1,0 +1,22 @@
+* In [lemmas or axioms]:
+
+lemma leak_real:
+  (forall (pk : pkey) (sk : skey) (s : word) (c : ctxt),
+     (pk, sk) \in kg => (s, c) \in enc pk => dec sk c = Some s) =>
+  is_lossless kg =>
+  (forall (pk : pkey) (sk : skey), (pk, sk) \in kg => is_lossless (enc pk)) =>
+  (forall (k : word) (n : int) (h : hstate), open0 k n h (seal0 k n h)) =>
+  (forall (k : word) (n : int) (h : hstate) (c : ctxt),
+     openct k n h (sealct k n h c) = Some c) =>
+  forall &m, Pr[KXL(RealKey, Att).main() @ &m : res] = 1%r.
+
+* In [lemmas or axioms]:
+
+lemma leak_rand:
+  forall &m,
+    Pr[KXL(RandKey, Att).main() @ &m : res] <= mu1 dword witness<:W.word>.
+
+* In [lemmas or axioms]:
+
+lemma dword_w: mu1 dword witness<:W.word> = 1%r / (2 ^ 256)%r.
+
