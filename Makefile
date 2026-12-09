@@ -1,6 +1,7 @@
 # Gates for this repository. AGENTS.md says when to run which.
 
-.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif
+.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif \
+	proverif-shared-key
 
 # The full gate. Run before calling any change done.
 check: fmt-check vet race doc-check
@@ -42,3 +43,8 @@ doc-check:
 # expected files. Needs ProVerif 2.05; not part of check.
 proverif:
 	@bash docs/formal/proverif/run.sh
+
+# Run the joint model in which one static KEM key serves both this handshake
+# and pq-sphinx's onion. Needs ProVerif 2.05; not part of check.
+proverif-shared-key:
+	@bash docs/formal/proverif/shared-key/run.sh
