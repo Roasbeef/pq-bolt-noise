@@ -9,6 +9,20 @@ one statement and nothing wider:
 > the responder's static private key, the initiator's transport keys cannot
 > be told from a fresh uniform pair.
 
+The statement is about the keys at the moment the initiator accepts, in a
+run where nothing has been encrypted under them. The spec lets the
+responder send transport messages in the same flight as act four, so in a
+deployment one of these keys may already have encrypted data by then. The
+model leaves the responder's split and its transport messages out, and a
+key that has encrypted something the adversary saw is no longer
+indistinguishable from random in any model. So this result does not by
+itself say that those first messages are protected; that is a statement
+about the channel, which is not proven here.
+
+The adversary holds the initiator's static and ephemeral private keys from
+the start. The secrecy proven therefore rests on one thing only: the secret
+encapsulated to the responder's static key in act one.
+
 The bound is the KEM's IND-CCA advantage plus two assumptions on HKDF, each
 against an explicit reduction. The statement is about classical
 adversaries. It says nothing about authentication, forward secrecy, the
@@ -44,7 +58,7 @@ the spec follows BOLT 8 and the paper's pattern has nothing of the kind.
 |---|---|---|---|---|---|
 | 1 | `e` in act one | Sent in the clear and hashed into `h`. | The prose agrees. Algorithm 16 encrypts it under `temp_k1`. | As the spec. The adversary is also given the ephemeral private key. | Not for key secrecy or authentication. `e` is authenticated by the act one tag through `h` either way, and it identifies nobody. |
 | 2 | Act three | Two AEAD calls under `temp_k2`: the static key at nonce 1, an empty payload at nonce 2. | One AEAD call over both. | As the spec, with the AEAD abstract. | Little. A proof needs the AEAD to stay secure for four uses of `temp_k2` at distinct nonces instead of three. The extra tag adds one more forgery case to an authentication argument. |
-| 3 | End of act four | A tag under `temp_k3`, then `Split`: the transport keys are `HKDF(ck, zero)`. | The transport keys come straight from the last `MixKey`, and the first payload is under one of them. | As the spec. This is the third level of the key schedule in `Schedule.ec`. | Yes, to the shape of a proof, and it helps. The transport keys are one more PRF step away, and the confirmation tag is under a key that is independent of them once HKDF is replaced by a random function. In Algorithm 16 the fourth message's payload is encrypted under one of the transport keys, and a key that has already encrypted something cannot be the subject of a key indistinguishability statement like the one here. |
+| 3 | End of act four | A tag under `temp_k3`, then `Split`: the transport keys are `HKDF(ck, zero)`. The responder may send transport messages in the same flight as act four. | The transport keys come straight from the last `MixKey`, and the fourth message's payload is under one of them. | The tag and the split are as the spec, and are the third level of the key schedule in `Schedule.ec`. The responder's split and anything it sends afterwards are left out. | Yes, to the shape of a proof. The transport keys are one more PRF step away, and the confirmation tag is under a key that is independent of them once HKDF is replaced by a random function. The contrast with the paper is smaller than it looks: in both layouts the responder may encrypt under a transport key before the initiator has accepted, in Algorithm 16 inside the fourth message and in the spec right after it. A key indistinguishability statement holds only for a run in which that has not happened, which is the run modelled here. |
 | 4 | Prologue and the responder's static key | Both hashed into `h` before act one. | The prose says both are hashed. Algorithm 16 hashes neither. | Abstract: `h0` is any function of the responder's key. Nothing is assumed about it. | Not for key secrecy. Yes for authentication: the tags bind the responder's key only through `h`, so a proof that the initiator and responder agree on who the responder is needs this hash, and needs the hash to be collision resistant. |
 | 5 | KEMs per role | One KEM for static and ephemeral keys. | Up to three, with IND-CCA for the static ones and IND-1CCA for the ephemeral one. | One KEM. Only the responder's static key pair is used as a secret. | Not by itself. The key pairs are still independent, and IND-CCA implies IND-1CCA. It would matter if one key pair served two roles or two protocols. Whether the transport static key is also the pq-sphinx onion key is open in `docs/next.md`; a shared key gives the adversary a second decapsulation service that no model here includes. |
 | 6 | SEEC | Recommended, not required, and local. | Every algorithm uses SEEC, and the theorems are stated with it. Table 2 gives different stages without it. | Not modelled. Every random value is fresh and uniform. | Yes. The paper's results with SEEC do not apply to an implementation that does not use it, and its bad-randomness guarantees are lost. The lemmas here assume good randomness throughout. |
@@ -75,7 +89,7 @@ The expected files hold the lemmas exactly as EasyCrypt states them,
 hypotheses included, so a change that weakens a statement shows up as a
 diff. `run.sh --update` rewrites them; read the diff before committing one.
 `Secrecy.txt` also holds `ks_bound`, because checking `Secrecy.ec` rechecks
-`Schedule.ec`. A run took 11.2 seconds of wall time on the development
+`Schedule.ec`. A run took 12.4 seconds of wall time on the development
 machine on 2026-12-08. `make check` does not run it.
 
 ## Files
@@ -86,6 +100,7 @@ machine on 2026-12-08. `make check` does not run it.
 | `Schedule.ec` | 618 | The key schedule behind an interface, and the steps that replace it by independent uniform values: `ks_bound`. |
 | `Secrecy.ec` | 854 | The reduction to the KEM, and the two target lemmas `initiator_key_secrecy` and `initiator_key_secrecy_delta`. |
 | `LeakAttack.ec` | 218 | The negative control: `leak_real` and `leak_rand`. |
+| `Accept.ec` | 130 | The honest run reaches acceptance: `fwd_accepts`. |
 | `run.sh`, `expected/` | | The runner and the statements it checks against. |
 
 ## Tool versions
@@ -103,12 +118,13 @@ Recorded on 2026-12-08 from `easycrypt config`, `opam list` and
 
 Each file was also checked with one prover at a time
 (`easycrypt compile -no-eco -p Alt-Ergo` and `-p Z3`). With Alt-Ergo alone
-all four files pass. With Z3 alone `Schedule.ec` fails at one `smt` call,
-line 452, in the lemma `get2_C`; the other three files pass. So the
-development needs Alt-Ergo.
+all five files pass. With Z3 alone `Schedule.ec` fails at one `smt` call,
+line 452, in the lemma `get2_C`, and `Accept.ec` fails too; the other three
+files pass. So the development needs Alt-Ergo.
 
-The proofs call an SMT solver on 100 lines by a text count (`smt` or
-`/#`): 30 in `Schedule.ec`, 67 in `Secrecy.ec` and 3 in `LeakAttack.ec`.
+The proofs call an SMT solver on 108 lines by a text count (`smt` or
+`/#`): 30 in `Schedule.ec`, 67 in `Secrecy.ec`, 3 in `LeakAttack.ec` and 8
+in `Accept.ec`.
 Those calls close case splits over the oracles' branches and facts about
 finite maps. None of them is a probabilistic step: every sampling is
 coupled by an explicit `rnd`, and every assumption is applied by rewriting
@@ -148,9 +164,22 @@ three shared secrets only, and the first of them is enough to hide the
 keys. It also shows how little this property says. Authentication is where
 the hash and the AEAD do their work, and it is not proven here.
 
-**Left out.** The version byte (row 8 above). Byte encodings and lengths:
-acts are tuples. The responder's own split into transport keys, because the
-game never reveals or uses those keys.
+**Modelling assumptions that are not hypotheses of any lemma.** These are
+built into the types and the games, so EasyCrypt does not list them:
+
+- The KEM's shared secret is a 32-byte word, and the random key of the IND-CCA game is uniform on such words.
+- Decapsulation is a deterministic function of the private key and the ciphertext.
+- Key generation, encapsulation and every other sampling use fresh, independent randomness.
+- A public key received from the network either parses (`pk_ok`) or does not, and encapsulation to any key of the type is a distribution, possibly one that returns nothing.
+
+**Left out of the model.**
+
+- The version byte (row 8 above).
+- The last hash update of each side, `h = SHA256(h || t)` after the act four tag. Nothing reads `h` afterwards.
+- The responder's split into transport keys, and every transport message, the responder's first flight included.
+- Byte encodings and lengths: acts are tuples of typed values.
+- Erasure of the ephemeral private key and of handshake state.
+- Decapsulation errors other than rejection of a ciphertext. The Go code can return an error for a key of the wrong type; the model has one key type.
 
 ### The game
 
@@ -201,7 +230,7 @@ Four things about this game limit what the lemmas say.
 | Assumption | Game | What it says |
 |---|---|---|
 | The KEM is IND-CCA | The standard library's `IND_CCA_P` from `KeyEncapsulationMechanisms`: one key pair, one challenge ciphertext, a decapsulation oracle that refuses the challenge, and a random key uniform on 256-bit words. | Applied to the responder's static key. |
-| HKDF at the salt `ck0` extracts | `ExtReal` against `ExtIdeal` in `Handshake.ec`. The adversary gets either `hkdf ck0 (Some k)` for a uniform `k` or two uniform words. | HKDF keyed by its input keying material is a PRF for one query at one fixed salt. |
+| `Ext`: HKDF keyed through its input keying material, at a public salt | `ExtReal` against `ExtIdeal` in `Handshake.ec`. The adversary gets either `hkdf ck0 (Some k)` for a uniform `k` or two uniform words. | This is not the plain PRF assumption on HKDF. The salt `ck0` is public and the secret enters as the message of the first HMAC call, so it is a dual-PRF style assumption on HMAC-SHA256: HMAC keyed through its message, for one query at one fixed public key. |
 | HKDF keyed by its salt is a PRF, with several keys | `MuGame(MuReal)` against `MuGame(MuIdeal)` in `Handshake.ec`. Keys are named by an index and sampled on first use. The real oracle answers with HKDF under the named key, the ideal one with a random function of the index and the input. | The multi-user form of PRF security. |
 
 The multi-key PRF game is this development's own definition; the standard
@@ -209,7 +238,9 @@ library has none. It is used because the adversary decides during the game
 whether the two sessions share a chaining key, which a single-key game
 cannot follow without guessing. A standard hybrid argument bounds an
 advantage in the multi-key game by the number of keys times a single-key
-advantage. That step is not mechanized here.
+advantage, so it loses a factor of the number of keys: 1 for `CB` and at
+most 2 for each of `CC` and `CD`, by the counts below. That step is not
+mechanized here.
 
 ## What is proven
 
@@ -222,8 +253,31 @@ advantage. That step is not mechanized here.
 
 Every hypothesis is a premise of the lemma that uses it. There is no global
 axiom and no `admit`, and the runner fails if either appears. The lemmas
-also carry the usual memory restriction: the adversary cannot read or write
-the state of the games or the reductions.
+also carry the usual memory restriction: the adversary `A` cannot read or
+write the state of the games or the reductions.
+
+That restriction is on `A` only. The lemma statements do not themselves
+stop a reduction from reading its challenger's state, for example the
+decapsulation oracle's private key or the multi-key oracle's key table. A
+bound against such a reduction would be worthless, so the reductions were
+inspected, and none does:
+
+| Reduction | Where | What it touches |
+|---|---|---|
+| `B` | `Secrecy.ec` lines 262 to 273, with `Body` at 215 and `SO` at 33 | Its three arguments, its own state (`BV`, `KV`, `SO`), and the oracle through `decaps` alone. It never names `KEM.O_CCA2_Default`. |
+| `CA` | `Schedule.ec` line 127 | Its argument and `KV`. |
+| `CB`, `CC`, `CD` | `Schedule.ec` lines 179, 240 and 308, with `KSb`, `KSc`, `KSd` at 141, 195 and 256 | `KV` and the oracle through `f` alone. They never name `MuReal` or `MuIdeal`. |
+
+For the handshake program `DP(M, A)` that `CA` to `CD` wrap, EasyCrypt did
+check this: `ks_bound` is stated for programs that do not touch `KV`,
+`MuReal` or `MuIdeal`, and applying it to `DP(M, A)` passes that check.
+`DP` makes the responder's key pair itself, which is legitimate there: the
+KEM game is over by that point.
+
+`B` also never asks its oracle about the challenge ciphertext. In `SO.r1`
+the test `m.`1 = ct1` at `Secrecy.ec` line 64 sends the initiator's own
+ciphertext down the branch that uses the key schedule, and the one `decaps`
+call, at line 84, is in the other branch.
 
 The ten terms, each for `M` in `RealKey` and `RandKey`:
 
@@ -231,13 +285,17 @@ The ten terms, each for `M` in `RealKey` and `RandKey`:
 |---|---|---|
 | IND-CCA advantage of the KEM | `B(M, A)` | Takes the challenge public key as the responder's static key, the challenge ciphertext as the one in act one, and the challenge key as the act one secret. Runs `A` once. Asks for at most one decapsulation, since there is one responder session. |
 | `Ext` advantage | `CA(DP(M, A))` | Takes the two words as the chaining key and `temp_k1` after act one. Makes the responder's key pair itself. |
-| `Mu` advantage, level one | `CB(DP(M, A))` | Asks for HKDF under the chaining key after act one. Uses one key. |
-| `Mu` advantage, level two | `CC(DP(M, A))` | Asks for HKDF under the chaining keys after act two. Uses at most two keys, one per session. |
-| `Mu` advantage, level three | `CD(DP(M, A))` | Asks for the final split. Uses at most two keys, and queries the split once. |
+| `Mu` advantage, level one | `CB(DP(M, A))` | Asks for HKDF under the chaining key after act one. One key, the index `[]`. One throwaway query, then at most five queries at no more than two distinct inputs: one for each of the responder's two steps when it is on the honest chain, and three for the initiator's. |
+| `Mu` advantage, level two | `CC(DP(M, A))` | Asks for HKDF under the chaining keys after act two. At most two keys, one per session, and one if both sessions mixed in the same secret. One throwaway query per key, then at most three queries: one for the responder's act four and two for the initiator's. |
+| `Mu` advantage, level three | `CD(DP(M, A))` | Asks for the final split. At most two keys. One throwaway query per key, and one query for the split. |
 
 The query and key counts are read off the code. EasyCrypt checks nothing
-about them. Since `B` makes at most one decapsulation query, IND-CCA with a
-single query (IND-1CCA) would do for this game; that too is read off the
+about them.
+
+`B` decapsulates at most once: the only call to its oracle is in the
+responder's act one (`Secrecy.ec` line 84), and the responder runs that
+step once. So IND-CCA with a single decapsulation query (IND-1CCA) of the
+responder's static key would suffice for this game. That is read off the
 code and not stated as a lemma.
 
 The lemmas as EasyCrypt prints them are in `expected/Secrecy.txt`.
@@ -291,9 +349,17 @@ So, strictly:
 | DHKEM with ML-KEM | Does not apply. | Does not apply as stated, for the same reason. |
 
 The hybrid row is the one that matters most, and neither lemma covers it
-exactly. The gap is the rejected seed. An up-to-bad step with one more
-term, the probability of a rejected seed, would absorb it. That step was
-not done.
+exactly. The gap is the rejected seed. Removing `enc_ok_ll` was looked
+at and left, because it is not the small step it is in pq-sphinx's
+combiner proof. There, the oracles sample nothing, so no encapsulation
+needs to be lossless. Here the responder encapsulates inside two oracles,
+to keys the adversary chooses, and the up-to-bad rule needs those oracles
+to terminate once the failure event has happened. The correctness game
+says nothing about encapsulation to a key that was not honestly generated,
+so that probability cannot be charged to it. Covering the hybrids needs
+either a separate term for the probability that an encapsulation returns
+nothing, with its own failure event tracked through both oracles, or a
+proof that avoids the termination hypothesis. Neither was done.
 
 For a hybrid suite the first two terms of the bound are the hybrid KEM's
 IND-CCA advantage, in the single key pair, single challenge game. That is
@@ -320,6 +386,17 @@ So `Att`'s advantage is at least `1 - 2^-256`. This shows two things. The
 hypothesis the target lemmas rest on, that the responder's static key is
 not compromised, cannot be dropped. And the game is not vacuous: its
 initiator does accept, and what `test` returns does depend on the mode.
+
+`LeakAttack.ec` shows the initiator accepting when the adversary plays the
+responder. `Accept.ec` shows it for the game's own two sessions:
+
+| Lemma | Statement | Hypotheses |
+|---|---|---|
+| `fwd_accepts` | With the real keys, against the adversary `Fwd` that only forwards each act to the session it is meant for, the initiator accepts and `test` returns keys, with probability exactly 1. | The KEM is perfectly correct; key generation is lossless, and encapsulation to an honest key is; an honest key parses (`pk_ok_kg`); the AEAD opens what it sealed (`open0_seal0`, `openpk_sealpk`, `openct_sealct`). |
+
+So the honest run of `KX` reaches acceptance. That is proven under perfect
+correctness only; with a KEM that can fail, it holds except with the
+failure probability, which is argued and not proven.
 
 The control's hypotheses can hold together with the target lemma's. Any
 perfectly correct KEM with total algorithms and any correct AEAD meet
