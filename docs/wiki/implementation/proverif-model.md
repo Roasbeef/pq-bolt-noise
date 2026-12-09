@@ -1,7 +1,7 @@
 ---
 title: The ProVerif model
 type: implementation
-updated: 2026-12-07
+updated: 2026-12-08
 sources: [docs/formal/proverif/README.md, docs/formal/proverif/run.sh, docs/formal/proverif/pqxk.pv, docs/formal/proverif/hiding.pv, docs/next.md]
 ---
 
@@ -43,5 +43,5 @@ without end; give a broken variant a time limit and have it break one check.
 
 One message each way, so rotation is not modelled. Static keys are revealed
 only after every session, and ephemeral keys and randomness never, so SEEC is
-outside the model. One honest key per role, and no key shared with the onion.
+outside the model. One honest key per role, and no key shared with the onion. A separate joint model, [docs/formal/proverif/shared-key](../../formal/proverif/shared-key/README.md), shares one static KEM key with the onion.
 Identity hiding holds against an attacker without the responder's static key.
