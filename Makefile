@@ -1,6 +1,6 @@
 # Gates for this repository. AGENTS.md says when to run which.
 
-.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif
+.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif easycrypt
 
 # The full gate. Run before calling any change done.
 check: fmt-check vet race doc-check
@@ -42,3 +42,10 @@ doc-check:
 # expected files. Needs ProVerif 2.05; not part of check.
 proverif:
 	@bash docs/formal/proverif/run.sh
+
+# Check the EasyCrypt proof that the initiator's transport keys are secret
+# while the responder's static key is, and its negative control, and compare
+# the printed statements with the expected files. Needs EasyCrypt; not part
+# of check. Takes under a minute.
+easycrypt:
+	@bash docs/formal/easycrypt/run.sh
