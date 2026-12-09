@@ -1,0 +1,19 @@
+(* BROKEN ON PURPOSE. No domain separation between the two key schedules:
+   the onion derives its stream key and its replay tag from the shared
+   secret exactly as the handshake's first MixKey derives its two outputs,
+   with SHA-256 of the protocol name as the salt. The onion's rho is then
+   the handshake's temporary key k1 for the same secret, and its replay tag
+   is the handshake's chaining key ck1.
+
+   The onion's other three keys stay their own functions. The handshake
+   derives only two values from a secret, so making all five onion keys
+   collide with them would also make the onion's keys collide with each
+   other, and that breaks the onion on its own: with um equal to mu, a
+   packet HMAC passes as a failure tag, which an earlier version of this
+   file showed. That is not a cross-protocol question. *)
+
+letfun rho(s: bitstring) = hkk(hname, s).
+fun mu(bitstring): key.
+fun um(bitstring): key.
+fun ammag(bitstring): key.
+letfun rtag(s: bitstring) = hkck(hname, s).

@@ -1,0 +1,3 @@
+(* The node publishes nothing beyond what the two protocols send. *)
+
+let Oracle(sk: skey) = 0.

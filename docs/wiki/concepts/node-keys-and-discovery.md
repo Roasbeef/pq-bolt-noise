@@ -1,8 +1,8 @@
 ---
 title: Node keys and how a peer's key is learned
 type: concept
-updated: 2026-12-07
-sources: [docs/design.md, docs/next.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md]
+updated: 2026-12-08
+sources: [docs/design.md, docs/next.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/shared-key/README.md]
 ---
 
 # Node keys and how a peer's key is learned
@@ -39,6 +39,10 @@ Whether the transport static key is also the pq-sphinx onion key is open.
 The draft recommends one key, conditional on modelling it, because it saves
 a public key in every `node_announcement`. The argument for is that an
 IND-CCA KEM stays secure under a decapsulation oracle and the two protocols
-derive keys under different labels. The ProVerif model does not share a key
-between the two protocols, so the cross-protocol claim is unchecked. See
+derive keys under different labels. A joint ProVerif model that uses one
+key for both protocols finds no cross-protocol attack symbolically, and
+finds one when the key separation is removed and the onion's replay tag is
+published; the computational claim is unproven, and the choice is the
+owner's. See the
+[joint model's README](../../formal/proverif/shared-key/README.md) and
 [open questions](../open-questions.md).

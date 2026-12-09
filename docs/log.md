@@ -84,3 +84,38 @@ the ProVerif results were not rerun. Reran `make check`, `make sizes` and
 `make fuzz`; every number in the README matches their output. No spec, ADR or
 code changed. Left unedited and noted in the report: `docs/next.md` still
 names `fe3be1b` as the head and describes the wiki layer as uncommitted.
+
+## [2026-12-08] change | Merge the second formal verification round
+
+Merged three branches into `fv2-round` with `git merge --no-ff`, in order.
+`fv2-stages` adds `docs/formal/lean/`: a Lean 4 model of the handshake with
+state indexed by role and stage, functional theorems (correctness given KEM
+round trips, transcript agreement, rejection of altered acts given named
+collision and forgery events, the nonce and rekey schedule), and a check of
+the hash chain, split and transport against `testdata/vectors.json`;
+`make lean`. `fv2-comp` adds `docs/formal/easycrypt/`: a computational,
+classical proof that the initiator's transport keys at acceptance cannot be
+told from random while the responder's static key is secret, for one
+session on each side; `make easycrypt`. `fv2-sharedkey` adds
+`docs/formal/proverif/shared-key/`: a joint symbolic model with pq-sphinx's
+onion under one static KEM key, with broken variants;
+`make proverif-shared-key`. The only conflicts were in the `Makefile`'s
+`.PHONY` line and target block, resolved by union.
+
+Updated `docs/next.md` (the tree table, what was verified, four findings
+under what is open, and what to do next), this index, `AGENTS.md`'s layout
+and gates, the README's verification section, layout and checks, the
+ProVerif README's "One honest key per role" paragraph, the security
+properties, node keys, open questions and code map pages, and the spec's
+security considerations. The spec gained one paragraph that links the
+three new pages and states, as a limit of the analysis, that key
+indistinguishability stops at the initiator's acceptance because the
+responder may send transport messages with act four; no normative rule
+changed. The findings recorded: the version byte is never hashed into the
+transcript (#3); the acceptance limit (#4, #6); what the EasyCrypt result
+does not reach (#6); and the joint model's results on one key or two (#1),
+left to the owner.
+
+`make check`, `make lean` and `make easycrypt` were run after the merge and
+exited 0. `make proverif-shared-key` takes about nine minutes and was not
+rerun; its results are those its README records for 2026-12-08.

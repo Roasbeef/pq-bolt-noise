@@ -1,0 +1,91 @@
+* In [lemmas or axioms]:
+
+(* Schedule.ks_bound (shorten name: ks_bound) *)
+lemma ks_bound:
+  forall (D(S : KS) <: KSDist{-MuReal, -MuIdeal, -KV}) &m,
+    `|Pr[KSG(Init0, KSa, D).main() @ &m : res] -
+      Pr[KSG(Init4, KS4, D).main() @ &m : res]| <=
+    `|Pr[ExtReal(CA(D)).main() @ &m : res] -
+      Pr[ExtIdeal(CA(D)).main() @ &m : res]| +
+    `|Pr[MuGame(MuReal, CB(D)).main() @ &m : res] -
+      Pr[MuGame(MuIdeal, CB(D)).main() @ &m : res]| +
+    `|Pr[MuGame(MuReal, CC(D)).main() @ &m : res] -
+      Pr[MuGame(MuIdeal, CC(D)).main() @ &m : res]| +
+    `|Pr[MuGame(MuReal, CD(D)).main() @ &m : res] -
+      Pr[MuGame(MuIdeal, CD(D)).main() @ &m : res]|.
+
+* In [lemmas or axioms]:
+
+lemma initiator_key_secrecy:
+  forall (A(O : HSOracles) <:
+           Adv{-KEM.O_CCA2_Default, -MuReal, -MuIdeal, -HS, -KV, -SO, -BV}),
+    (forall (pk : pkey) (sk : skey) (s : word) (c : ctxt),
+       (pk, sk) \in kg => (s, c) \in enc pk => dec sk c = Some s) =>
+    forall &m,
+      `|Pr[KX(RealKey, A).main() @ &m : res] -
+        Pr[KX(RandKey, A).main() @ &m : res]| <=
+      `|Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RealKey, A)).main(false) @ &m :
+           res] -
+        Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RealKey, A)).main(true) @ &m :
+           res]| +
+      `|Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(false) @ &m :
+           res] -
+        Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(true) @ &m :
+           res]| +
+      `|Pr[ExtReal(CA(DP(RealKey, A))).main() @ &m : res] -
+        Pr[ExtIdeal(CA(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[ExtReal(CA(DP(RandKey, A))).main() @ &m : res] -
+        Pr[ExtIdeal(CA(DP(RandKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CB(DP(RealKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CB(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CB(DP(RandKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CB(DP(RandKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CC(DP(RealKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CC(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CC(DP(RandKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CC(DP(RandKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CD(DP(RealKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CD(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CD(DP(RandKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CD(DP(RandKey, A))).main() @ &m : res]|.
+
+* In [lemmas or axioms]:
+
+lemma initiator_key_secrecy_delta:
+  forall (A(O : HSOracles) <:
+           Adv{-KEM.O_CCA2_Default, -MuReal, -MuIdeal, -HS, -KV, -SO, -BV}),
+    (forall (O <: HSOracles{-A}),
+       islossless O.r1 =>
+       islossless O.r3 =>
+       islossless O.i2 =>
+       islossless O.i4 => islossless O.test => islossless A(O).run) =>
+    (forall (pk : pkey), pk_ok pk => is_lossless (enc pk)) =>
+    forall &m,
+      `|Pr[KX(RealKey, A).main() @ &m : res] -
+        Pr[KX(RandKey, A).main() @ &m : res]| <=
+      `|Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RealKey, A)).main(false) @ &m :
+           res] -
+        Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RealKey, A)).main(true) @ &m :
+           res]| +
+      `|Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(false) @ &m :
+           res] -
+        Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(true) @ &m :
+           res]| +
+      `|Pr[ExtReal(CA(DP(RealKey, A))).main() @ &m : res] -
+        Pr[ExtIdeal(CA(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[ExtReal(CA(DP(RandKey, A))).main() @ &m : res] -
+        Pr[ExtIdeal(CA(DP(RandKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CB(DP(RealKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CB(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CB(DP(RandKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CB(DP(RandKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CC(DP(RealKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CC(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CC(DP(RandKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CC(DP(RandKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CD(DP(RealKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CD(DP(RealKey, A))).main() @ &m : res]| +
+      `|Pr[MuGame(MuReal, CD(DP(RandKey, A))).main() @ &m : res] -
+        Pr[MuGame(MuIdeal, CD(DP(RandKey, A))).main() @ &m : res]| +
+      2%r * Pr[KEM.Correctness(K).main() @ &m : !res].
+

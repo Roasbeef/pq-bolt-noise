@@ -1,0 +1,11 @@
+(* A stronger adversary than either specification allows for: the node
+   publishes the replay tag of every ciphertext it decapsulates, before and
+   whatever the packet HMAC says. This stands for a node that treats the
+   replay tag as public, for instance by logging it or by exposing its
+   replay database. Neither protocol uses the replay tag to keep or
+   authenticate anything, so on its own this leak is harmless; it matters
+   only if the tag is also a key of the other protocol. *)
+
+let Oracle(sk: skey) =
+    ! in(c, ct: bitstring);
+    out(c, rtag(decap(sk, ct))).

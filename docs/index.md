@@ -19,6 +19,9 @@ history is in [log.md](log.md).
 ## Formal model
 
 - [ProVerif model](formal/proverif/README.md): what is modelled, the queries, the broken variants, and what is abstracted.
+- [Joint ProVerif model with one static key](formal/proverif/shared-key/README.md): this handshake and pq-sphinx's onion under one KEM key, symbolic, with broken variants.
+- [Lean model](formal/lean/README.md): the handshake with stage-indexed state, functional theorems, and a check against the vectors. No security property.
+- [EasyCrypt proof](formal/easycrypt/README.md): initiator key secrecy for one session each side, computational and classical, with the spec's departures from the paper.
 
 ## Wiki: start here
 

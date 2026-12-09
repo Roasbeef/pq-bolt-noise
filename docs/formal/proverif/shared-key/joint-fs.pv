@@ -1,0 +1,30 @@
+(* The handshake's forward secrecy when its static keys are also onion
+   keys. The same nodes as joint.pv, with the onion's routes of one and two
+   hops; after all sessions, in phase 1, the adversary is given skA and
+   skB. Three-hop routes are left out: with them ProVerif ran without end
+   (stopped after 170 seconds on the first query, still saturating). The
+   onion makes no claim once a hop's key is known, so no onion query is
+   asked here. Run it through run.sh. *)
+
+query h: bitstring, m: bitstring;
+
+    (* Forward secrecy of the initiator's message to A. *)
+    event(SentI(pk(skA), m)) && attacker(m) phase 1;
+
+    (* Forward secrecy of A's message, in a session where A authenticated
+       B. *)
+    event(SentR(pk(skB), h, m)) && event(RAccI(pk(skB), pk(skA), h)) &&
+        attacker(m) phase 1;
+
+    (* The known limit, expected false, as in ../pqxk.pv: A's message in
+       the flight of act four, to a peer that only claimed B's key. *)
+    event(SentR(pk(skB), h, m)) && attacker(m) phase 1.
+
+process
+    out(c, pk(skA));
+    out(c, pk(skB));
+    (
+        Nodes()
+        | Routes12()
+        | (phase 1; out(c, (skA, skB)))
+    )

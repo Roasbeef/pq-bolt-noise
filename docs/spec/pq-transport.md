@@ -489,6 +489,31 @@ which of two initiators connected. Deliberately broken variants fail the
 matching queries. A result in that model says nothing about a quantum
 attacker or about the real primitives, and is not a proof.
 
+**Further formal work covers narrower or adjacent questions.** None of it
+is a proof that this protocol is secure. A Lean model of the handshake
+([docs/formal/lean](../formal/lean/README.md)) proves functional
+statements over abstract primitives: both ends agree after an honest run
+given KEM round trips, two different sets of acts with the same final hash
+imply a named hash collision, the version bytes are not hashed, an altered
+act is accepted only through a named hash collision or AEAD forgery, and
+the transport nonce and rekey schedule hold; it states no security
+property. An EasyCrypt proof
+([docs/formal/easycrypt](../formal/easycrypt/README.md)) shows, for
+classical adversaries and one session on each side, that the initiator's
+transport keys cannot be told from random while the responder's static key
+is secret, under the KEM's IND-CCA security and two assumptions on HKDF; it
+says nothing about authentication, forward secrecy or the responder's keys,
+and its own page lists which suites it applies to. A joint ProVerif model
+([docs/formal/proverif/shared-key](../formal/proverif/shared-key/README.md))
+uses one static KEM key for this handshake and pq-sphinx's onion and finds
+no cross-protocol attack in the symbolic model; the computational question
+is open. As a limit of these analyses and not a rule of this document:
+because the responder may send transport messages in the same flight as
+act four, a key indistinguishability statement can hold only up to the
+initiator's acceptance, before either transport key has encrypted
+anything, so a full analysis of this protocol has to be a channel-security
+statement.
+
 **The responder's first flight is not forward-secret against an impostor.**
 The model finds this, and it follows from the pattern: a message the
 responder sends before it has authenticated the initiator is protected only

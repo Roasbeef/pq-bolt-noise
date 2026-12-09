@@ -1,7 +1,7 @@
 ---
 title: Code map
 type: implementation
-updated: 2026-12-07
+updated: 2026-12-08
 sources: [params.go, cipher.go, machine.go, transport.go, seec.go, cmd/actsize/main.go, scripts/doc_check.sh, Makefile, AGENTS.md]
 ---
 
@@ -29,8 +29,8 @@ runs under `go test` with its output checked.
 
 `make check` runs gofmt, `go vet`, the race tests, the coverage run and the
 doc check. The race run and the coverage run are separate commands, as in
-pq-sphinx. `make fuzz`, `make sizes`, `make vectors` and `make proverif` are
-separate; `make vectors` is run on purpose after an intended wire format
+pq-sphinx. `make fuzz`, `make sizes`, `make vectors`, `make proverif`,
+`make proverif-shared-key`, `make lean` and `make easycrypt` are separate; `make vectors` is run on purpose after an intended wire format
 change, never to make a test pass.
 
 ## The doc check
