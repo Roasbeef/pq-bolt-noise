@@ -1,7 +1,7 @@
 ---
 title: Open questions
 type: questions
-updated: 2026-12-08
+updated: 2026-12-09
 sources: [docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
 ---
 
@@ -89,6 +89,23 @@ each side, and lists the departures that would matter to a full proof.
 Blocks: any claim of computational security. Discussed in
 [security properties](concepts/security-properties.md) and the spec.
 Tracked in [#6](https://github.com/Roasbeef/pq-bolt-noise/issues/6).
+
+**Key indistinguishability stops at the initiator's acceptance.** The spec
+lets the responder send transport messages in the same flight as act four,
+so one transport key may already have encrypted data before the initiator
+accepts. The [EasyCrypt proof](../formal/easycrypt/README.md) states the
+initiator's keys at acceptance in a run where nothing has been encrypted
+under them, and leaves out the responder's split and its first flight. A
+key that has encrypted something the adversary saw is not indistinguishable
+from random in any model, so a full proof of the keys' secrecy has to be a
+channel-security statement that includes that flight. The spec's Security
+considerations record this as a limit of the analysis and no normative rule
+changed. Blocks: any claim that the responder's first transport messages are
+protected computationally. Discussed in the EasyCrypt README (departures,
+row 3) and [next.md](../next.md).
+Related to [#4](https://github.com/Roasbeef/pq-bolt-noise/issues/4) and
+[#6](https://github.com/Roasbeef/pq-bolt-noise/issues/6), which next.md
+cites for it; neither has this question as its own title.
 
 **An independent implementation.** The vectors are self-generated, so a
 shared misreading of the spec would pass. A second implementation that

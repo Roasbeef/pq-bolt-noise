@@ -1,7 +1,7 @@
 ---
 title: Overview
 type: overview
-updated: 2026-12-07
+updated: 2026-12-09
 sources: [README.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/next.md, params.go, machine.go]
 ---
 
@@ -44,10 +44,17 @@ to 47,396 for Kaiburr-6144, against BOLT 8's 166.
 
 The tests, the fuzz targets, the vectors and the ProVerif model are
 described on the [testing](implementation/testing.md) and
-[ProVerif model](implementation/proverif-model.md) pages. Nothing about the
-protocol's security is proven. The model is symbolic and treats every
-primitive as ideal. The [security properties](concepts/security-properties.md)
-page separates what is argued, what is tested and what is open. No suite or
+[ProVerif model](implementation/proverif-model.md) pages. Three further
+formal pieces sit under `docs/formal/`: a joint ProVerif model with one
+static key shared with pq-sphinx's onion, a Lean model that proves
+functional statements over abstract primitives, and an EasyCrypt proof of
+one property, the secrecy of the initiator's transport keys at acceptance
+for one session on each side and classical adversaries. Nothing about the
+protocol's security is proven. The ProVerif models are symbolic and treat
+every primitive as ideal, and the EasyCrypt result has the scope and
+assumptions its README states. The
+[security properties](concepts/security-properties.md) page separates what
+is argued, what is modelled, what is tested and what is open. No suite or
 version byte is assigned, and the package has had no outside review.
 
 ## Where to read next

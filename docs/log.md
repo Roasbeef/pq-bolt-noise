@@ -119,3 +119,27 @@ left to the owner.
 `make check`, `make lean` and `make easycrypt` were run after the merge and
 exited 0. `make proverif-shared-key` takes about nine minutes and was not
 rerun; its results are those its README records for 2026-12-08.
+
+## [2026-12-09] lint | After the second formal verification round
+
+Ran `make check` before and after, and `make sizes`; the act size tables in
+the README and the wiki still match its output. Compared every page that
+describes the EasyCrypt result and the shared-key ProVerif model with
+`docs/formal/easycrypt/README.md` and `docs/formal/proverif/shared-key/README.md`:
+the README, the handoff, the security properties page, the spec's security
+considerations, the index and the open questions page agree with them on
+scope, assumptions and exclusions. Fixed four stale spots. `docs/next.md`
+said the work was committed on `main` up to `fe3be1b` and that the merge of
+`fv2-round` was local and not pushed; `main` was at `701be30` and pushed, so
+the opening was rewritten, and the `make check` row now records the run of
+this pass. The overview's "How far it is checked" section named only the
+tests and the first ProVerif model, and now names the joint model, the Lean
+model and the EasyCrypt proof with their scope. The design draft still asked
+for the shared-key model as future work, and now points to it. The README's
+EasyCrypt paragraph gained the limit that the statement stops at the
+initiator's acceptance. Added one open question, that key
+indistinguishability stops at the initiator's acceptance because the
+responder may send transport messages with act four, citing the EasyCrypt
+README. Checked every open issue (#1 to #14) against the open questions
+page: all have entries, and none is already decided. Left alone: the four
+rapid `.fail` files (#14), still committed. The formal gates were not run.

@@ -168,7 +168,10 @@ one responder session, the initiator's transport keys at acceptance cannot
 be told from random while the responder's static key is secret, under the
 KEM's IND-CCA security and two assumptions on HKDF. It says nothing about
 authentication, forward secrecy, the responder's keys or more than one
-session, and it does not cover the hybrid suites as stated.
+session, and it does not cover the hybrid suites as stated. It stops at the
+initiator's acceptance: the responder may send transport messages with act
+four, so the statement is about the keys before anything has been encrypted
+under them, and is not a statement about the channel.
 
 Not checked:
 
