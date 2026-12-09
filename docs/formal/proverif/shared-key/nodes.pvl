@@ -1,0 +1,60 @@
+(* The two honest nodes and the honest origin nodes, shared by joint.pv and
+   joint-fs.pv. Loaded last, after oracle-*.pvl.
+
+   Node A answers handshakes as the responder and processes onion packets,
+   both with the one key skA. Node B starts handshakes as the initiator, to
+   any responder key the adversary names, and processes onion packets,
+   both with the one key skB. Honest origin nodes route onions through A as
+   in pq-sphinx's model, and the adversary may also have them route through
+   any keys it likes, B's and A's included. The adversary controls the
+   network, holds every other key, and may send a ciphertext taken from
+   either protocol to either node in either role. *)
+
+free skA: skey [private].
+free skB: skey [private].
+
+(* Onion route shapes, as in pq-sphinx: cfgNJ is a route of N hops with A
+   at position J; anyN is a route of N hops on which the adversary picks
+   every key and payload. *)
+const cfg11, cfg21, cfg22, cfg31, cfg32, cfg33: config.
+const any1, any2, any3: config.
+
+(* The payloads honest origins address to A. *)
+free pl11, pl21, pl22, pl31, pl32, pl33: bitstring [private].
+
+(* A payload addressed to a key the adversary chose. *)
+free canary: bitstring [private].
+
+(* Both nodes, each running the handshake and the onion on its one key. *)
+let Nodes() =
+    (! Responder(skA))
+    | (! in(c, pkX: bitstring); Initiator(skB, pkX))
+    | (! Hop(skA))
+    | (! Hop(skB))
+    | Oracle(skA)
+    | Oracle(skB).
+
+(* Honest origins on routes of one and two hops. *)
+let Routes12() =
+    (! Origin1(cfg11, pk(skA), pl11))
+    | (! in(c, (kB: bitstring, qB: bitstring));
+        Origin2(cfg21, pk(skA), kB, pl21, qB))
+    | (! in(c, (kA: bitstring, qA: bitstring));
+        Origin2(cfg22, kA, pk(skA), qA, pl22))
+    | (! in(c, (kA: bitstring, qA: bitstring)); Origin1(any1, kA, qA))
+    | (! in(c, kA: bitstring); Origin1(any1, kA, canary))
+    | (! in(c, (kA: bitstring, kB: bitstring, qA: bitstring,
+                qB: bitstring));
+        Origin2(any2, kA, kB, qA, qB)).
+
+(* Honest origins on routes of three hops. *)
+let Routes3() =
+    (! in(c, (kB: bitstring, kC: bitstring, qB: bitstring, qC: bitstring));
+        Origin3(cfg31, pk(skA), kB, kC, pl31, qB, qC))
+    | (! in(c, (kA: bitstring, kC: bitstring, qA: bitstring, qC: bitstring));
+        Origin3(cfg32, kA, pk(skA), kC, qA, pl32, qC))
+    | (! in(c, (kA: bitstring, kB: bitstring, qA: bitstring, qB: bitstring));
+        Origin3(cfg33, kA, kB, pk(skA), qA, qB, pl33))
+    | (! in(c, (kA: bitstring, kB: bitstring, kC: bitstring, qA: bitstring,
+                qB: bitstring, qC: bitstring));
+        Origin3(any3, kA, kB, kC, qA, qB, qC)).

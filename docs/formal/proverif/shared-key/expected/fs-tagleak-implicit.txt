@@ -1,0 +1,3 @@
+RESULT not (event(SentI(pk(skA[]),m_5)) && attacker_p1(m_5)) is true.
+RESULT not (event(SentR(pk(skB[]),h,m_5)) && event(RAccI(pk(skB[]),pk(skA[]),h)) && attacker_p1(m_5)) is true.
+RESULT not (event(SentR(pk(skB[]),h,m_5)) && attacker_p1(m_5)) is false.
