@@ -187,7 +187,9 @@ oracle, and the two protocols derive their keys under different labels.
 The case against is that this is exactly the kind of cross-protocol claim
 that should be modelled before it is relied on. Recommendation: one key,
 conditional on adding the transport to the pq-sphinx ProVerif model with
-the key shared.
+the key shared. That model now exists, as a joint model in this repository
+([shared-key](formal/proverif/shared-key/README.md)); it is symbolic, finds
+no attack, and leaves the computational question open.
 
 **How an initiator learns the responder's static key.** XK needs it before
 act one. From gossip that is free. From a node URI it is not: the URI has
@@ -260,7 +262,8 @@ The same ladder as pq-sphinx, shortest step first:
    its patterns; this draft first said symbolic as well, which the paper
    does not have. The model here checks this protocol, with the BOLT 8
    framing, symbolically.
-3. The shared-key question above, in the same model.
+3. The shared-key question above, in a joint model with pq-sphinx's onion.
+   This is built as `docs/formal/proverif/shared-key/`, symbolic only.
 
 ## Not in scope
 

@@ -1,12 +1,13 @@
 # Handoff
 
-Date: 2026-12-07, with a targeted update on 2026-12-08. The body of work
-below is committed on `main` up to `fe3be1b`. The wiki layer and the
-expanded README were added in the commits after it, and all of them are
-pushed. On 2026-12-08 the branch `fv2-round` merged three formal
-verification branches (`fv2-stages`, `fv2-comp`, `fv2-sharedkey`) and
-updated the documents below; it is local and not pushed. `git status` and
-`git log origin/main..main` are the check; do not assume.
+Date: 2026-12-07, with updates on 2026-12-08 and 2026-12-09. Everything
+below is committed and pushed on `main`, which was at `701be30` (the merge
+of pull request #18) when the 2026-12-09 lint pass started. That merge
+brought in the branch `fv2-round`, which had joined three formal
+verification branches (`fv2-stages`, `fv2-comp`, `fv2-sharedkey`). The
+lint pass is on the branch `docs-pass`, cut from `701be30`; it changes
+documents only. `git log origin/main..` and `git status` are the check; do
+not assume.
 
 ## Where the tree is
 
@@ -35,8 +36,8 @@ with no `replace` directive.
 | Claim | How it is known |
 |---|---|
 | The draft's pattern is pqXK as the paper gives it | Read in Figure 2 of the author's copy of eprint 2022/539, dated May 19, 2022. The eprint PDF itself was behind a Cloudflare challenge and was not read. |
-| `make check` passes | Run on 2026-12-07: gofmt, vet, race tests, coverage, doc links; exit 0. |
-| Coverage 99.7% of statements | `go test -cover`. The one uncovered branch is a non-ciphertext error from `Decapsulate`, which no implemented scheme returns for a key of its own type. |
+| `make check` passes | Run on 2026-12-09 on the `docs-pass` branch: gofmt, vet, race tests, coverage, doc check; exit 0. Also run on 2026-12-07 and at the 2026-12-08 merge. |
+| Coverage 99.7% of statements | `go test -cover`, rerun on 2026-12-09 with the same figure. The one uncovered branch is a non-ciphertext error from `Decapsulate`, which no implemented scheme returns for a key of its own type. |
 | The symmetric layer is BOLT 8's | `TestBolt8TransportVectors` reproduces BOLT 8's message encryption vectors, messages 0, 1, 500, 501, 1000 and 1001. |
 | Act sizes | `make sizes`; `TestHandshakeAllSchemes` checks every act against the spec's formulas for all 14 schemes. |
 | Vectors reproduce | `TestVectors` regenerates every field from the inputs the file records. These vectors are self-generated: they catch regressions, not a shared misreading of the spec. |
