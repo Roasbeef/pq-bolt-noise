@@ -1,0 +1,13 @@
+(* The onion's key derivation as pq-sphinx specifies it: HMAC-SHA256 keyed
+   by a short label ("rho", "mu", "um", "ammag", "replay") over the shared
+   secret. The handshake's MixKey is HKDF with the chaining key as salt,
+   whose extract step is HMAC-SHA256 keyed by that chaining key; for the
+   first act the chaining key is SHA-256 of the protocol name. The two
+   schedules therefore key HMAC differently, and each derivation here is
+   its own one-way function, unrelated to hkck and hkk in ../prims.pvl. *)
+
+fun rho(bitstring): key.
+fun mu(bitstring): key.
+fun um(bitstring): key.
+fun ammag(bitstring): key.
+fun rtag(bitstring): bitstring.

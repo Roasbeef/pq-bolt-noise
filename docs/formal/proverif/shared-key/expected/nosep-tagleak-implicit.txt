@@ -1,0 +1,39 @@
+RESULT inj-event(IAccR(pk(skA[]),h)) ==> inj-event(RAct2(pk(skA[]),h)) is false.
+RESULT (query encoded as inj-event(IAccR(pk(skA[]),h)) ==> inj-event(RAct2(pk(skA[]),h)))
+RESULT (even event(IAccR(pk(skA[]),h)) ==> event(RAct2(pk(skA[]),h)) is false.)
+RESULT inj-event(RAccI(pk(skB[]),pk(skA[]),h)) ==> inj-event(ISend(pk(skB[]),pk(skA[]),h)) is true.
+RESULT not (event(SentI(pk(skA[]),m_5)) && attacker(m_5)) is false.
+RESULT not (event(SentR(pk(skB[]),h,m_5)) && attacker(m_5)) is true.
+RESULT not event(IAccR(pk(skA[]),h)) is false.
+RESULT not event(RAccI(pk(skB[]),pk(skA[]),h)) is false.
+RESULT not (event(SentI(pk(x_2),m_5)) && attacker(m_5)) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(cfg11,s_3,p,a,h,t))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(cfg21,s_3,p,a,h,t))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(cfg22,s_3,p,a,h,t))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(cfg31,s_3,p,a,h,t))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(cfg32,s_3,p,a,h,t))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(cfg33,s_3,p,a,h,t))) is false.
+RESULT not (event(Forward(s_3,n,r)) && event(Built(cfg21,s_3,p,a,h,(n,r)))) is false.
+RESULT not (event(Forward(s_3,n,r)) && event(Built(cfg31,s_3,p,a,h,(n,r)))) is false.
+RESULT not (event(Forward(s_3,n,r)) && event(Built(cfg32,s_3,p,a,h,(n,r)))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(any1,s_3,p,a,h,t))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(any2,s_3,p,a,h,t))) is false.
+RESULT not (event(Accept(s_3,p,a,h,t)) && event(Built(any3,s_3,p,a,h,t))) is false.
+RESULT not event(Attributed(cfg11,kemss(pk(skA[]),rr),m_5)) is false.
+RESULT not event(Attributed(cfg21,kemss(pk(skA[]),rr),m_5)) is false.
+RESULT not event(Attributed(cfg22,kemss(pk(skA[]),rr),m_5)) is false.
+RESULT not event(Attributed(cfg31,kemss(pk(skA[]),rr),m_5)) is false.
+RESULT not event(Attributed(cfg32,kemss(pk(skA[]),rr),m_5)) is false.
+RESULT not event(Attributed(cfg33,kemss(pk(skA[]),rr),m_5)) is false.
+RESULT event(Accept(s_3,p,a,h,t)) && event(Built(g,s_3,p2,a2,h2_2,t2_2)) ==> p = p2 && a = a2 && h = h2_2 && t = t2_2 is true.
+RESULT event(Accept(kemss(pk(skA[]),rr),p,a,h,t)) ==> event(Built(g,kemss(pk(skA[]),rr),p,a,h,t)) || attacker(rr) is true.
+RESULT not event(Accept(rej(k_23,y),p,a,h,t)) is true.
+RESULT not attacker(pl11[]) is true.
+RESULT not attacker(pl21[]) is true.
+RESULT not attacker(pl22[]) is true.
+RESULT not attacker(pl31[]) is true.
+RESULT not attacker(pl32[]) is true.
+RESULT not attacker(pl33[]) is true.
+RESULT not attacker(canary[]) is false.
+RESULT event(Forward(s_3,n,r))@i && event(Forward(s_3,nx,r2_1))@j ==> i = j is true.
+RESULT event(Attributed(g,kemss(pk(skA[]),rr),m_5)) ==> event(HopFailed(kemss(pk(skA[]),rr),m_5)) is true.

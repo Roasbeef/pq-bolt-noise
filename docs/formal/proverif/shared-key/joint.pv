@@ -1,0 +1,101 @@
+(* One static KEM key per node, used both as the node's static key in the
+   pqXK handshake and as its pq-sphinx hop key, with both protocols running
+   in parallel and an unbounded number of sessions of each. The nodes and
+   routes are in nodes.pvl. Run it through run.sh, which supplies the
+   libraries.
+
+   Every property here is asked while the static keys are secret. The
+   handshake's forward secrecy needs the keys revealed afterwards, and is
+   asked in joint-fs.pv, because revealing them here makes ProVerif run
+   without end on the onion's three-hop routes.
+
+   The handshake's queries are those of ../pqxk.pv with skR read as skA and
+   skI as skB. The onion's are those of pq-sphinx's sphinx.pv with skH read
+   as skA. They form one group, so ProVerif saturates once. *)
+
+query h: bitstring, m: bitstring, x: skey, s: bitstring, p: bitstring,
+      a: bitstring, t: bitstring, n: bitstring, r: bitstring, g: config,
+      p2: bitstring, a2: bitstring, h2: bitstring, t2: bitstring,
+      nx: bitstring, r2: bitstring, rr: rand, k: skey, y: bitstring,
+      i: time, j: time;
+
+    (* ---- The handshake. ---- *)
+
+    (* Responder authentication. *)
+    inj-event(IAccR(pk(skA), h)) ==> inj-event(RAct2(pk(skA), h));
+
+    (* Initiator authentication. *)
+    inj-event(RAccI(pk(skB), pk(skA), h)) ==>
+        inj-event(ISend(pk(skB), pk(skA), h));
+
+    (* Secrecy of the transport messages between the two honest keys. *)
+    event(SentI(pk(skA), m)) && attacker(m);
+    event(SentR(pk(skB), h, m)) && attacker(m);
+
+    (* Sanity, expected false: both roles complete, and a message sent to a
+       responder key of the adversary's choosing is learned. *)
+    event(IAccR(pk(skA), h));
+    event(RAccI(pk(skB), pk(skA), h));
+    event(SentI(pk(x), m)) && attacker(m);
+
+    (* ---- The onion. ---- *)
+
+    (* Sanity, expected false: every route shape reaches A, A forwards at
+       each position with a successor, and a failure is attributed to A at
+       each position. *)
+    event(Accept(s, p, a, h, t)) && event(Built(cfg11, s, p, a, h, t));
+    event(Accept(s, p, a, h, t)) && event(Built(cfg21, s, p, a, h, t));
+    event(Accept(s, p, a, h, t)) && event(Built(cfg22, s, p, a, h, t));
+    event(Accept(s, p, a, h, t)) && event(Built(cfg31, s, p, a, h, t));
+    event(Accept(s, p, a, h, t)) && event(Built(cfg32, s, p, a, h, t));
+    event(Accept(s, p, a, h, t)) && event(Built(cfg33, s, p, a, h, t));
+    event(Forward(s, n, r)) && event(Built(cfg21, s, p, a, h, (n, r)));
+    event(Forward(s, n, r)) && event(Built(cfg31, s, p, a, h, (n, r)));
+    event(Forward(s, n, r)) && event(Built(cfg32, s, p, a, h, (n, r)));
+    event(Accept(s, p, a, h, t)) && event(Built(any1, s, p, a, h, t));
+    event(Accept(s, p, a, h, t)) && event(Built(any2, s, p, a, h, t));
+    event(Accept(s, p, a, h, t)) && event(Built(any3, s, p, a, h, t));
+    event(Attributed(cfg11, kemss(pk(skA), rr), m));
+    event(Attributed(cfg21, kemss(pk(skA), rr), m));
+    event(Attributed(cfg22, kemss(pk(skA), rr), m));
+    event(Attributed(cfg31, kemss(pk(skA), rr), m));
+    event(Attributed(cfg32, kemss(pk(skA), rr), m));
+    event(Attributed(cfg33, kemss(pk(skA), rr), m));
+
+    (* P4, integrity. A hop accepts under a secret an origin built for only
+       what was built. *)
+    event(Accept(s, p, a, h, t)) && event(Built(g, s, p2, a2, h2, t2))
+        ==> p = p2 && a = a2 && h = h2 && t = t2;
+
+    (* P4, the other direction. A packet A accepts was built by an origin
+       for A, or by whoever knows the encapsulation randomness. A
+       ciphertext an honest handshake party made would show here: its
+       randomness is never given out, and no origin built a frame under
+       its secret. *)
+    event(Accept(kemss(pk(skA), rr), p, a, h, t))
+        ==> event(Built(g, kemss(pk(skA), rr), p, a, h, t)) || attacker(rr);
+
+    (* P4: no hop accepts under a secret that came from rejection. *)
+    event(Accept(rej(k, y), p, a, h, t));
+
+    (* P5, payload secrecy at each position, and the sanity check that a
+       payload sent to the adversary's own key is learned. *)
+    attacker(pl11);
+    attacker(pl21);
+    attacker(pl22);
+    attacker(pl31);
+    attacker(pl32);
+    attacker(pl33);
+    attacker(canary);
+
+    (* P8, replay safety: a hop forwards at most once per secret. *)
+    event(Forward(s, n, r))@i && event(Forward(s, nx, r2))@j ==> i = j;
+
+    (* P10, failure attribution. *)
+    event(Attributed(g, kemss(pk(skA), rr), m))
+        ==> event(HopFailed(kemss(pk(skA), rr), m)).
+
+process
+    out(c, pk(skA));
+    out(c, pk(skB));
+    (Nodes() | Routes12() | Routes3())

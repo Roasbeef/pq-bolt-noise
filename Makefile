@@ -1,6 +1,7 @@
 # Gates for this repository. AGENTS.md says when to run which.
 
-.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif lean lean-vectors easycrypt
+.PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif \
+	proverif-shared-key lean lean-vectors easycrypt
 
 # The full gate. Run before calling any change done.
 check: fmt-check vet race doc-check
@@ -62,3 +63,8 @@ lean-vectors:
 # of check. Takes under a minute.
 easycrypt:
 	@bash docs/formal/easycrypt/run.sh
+
+# Run the joint model in which one static KEM key serves both this handshake
+# and pq-sphinx's onion. Needs ProVerif 2.05; not part of check.
+proverif-shared-key:
+	@bash docs/formal/proverif/shared-key/run.sh

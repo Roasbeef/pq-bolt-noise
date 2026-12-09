@@ -1,0 +1,6 @@
+(* The secret an implicit rejection would return. The explicit KEM of
+   ../kem-explicit.pvl never produces it; it is declared so that the onion's
+   query about rejected ciphertexts applies to both KEMs, as in pq-sphinx's
+   model. *)
+
+fun rej(skey, bitstring): bitstring.

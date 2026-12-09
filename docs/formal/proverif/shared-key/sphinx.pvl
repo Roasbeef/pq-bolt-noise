@@ -1,0 +1,194 @@
+(* The onion of pq-sphinx, ported from that repository's trace model
+   (docs/formal/proverif/prims.pvl, spec.pvl and sphinx.pv at pq-sphinx's
+   fv-round tree) onto this repository's primitives, so that one node's
+   static KEM key can serve both protocols. The changes from the original
+   are of type only: a public key and a shared secret are bitstrings here,
+   as in ../prims.pvl, the version constant is the handshake's ver (one
+   public constant serves both, which can only help the adversary), and
+   the hop takes its private key as a parameter. Loaded after ../prims.pvl,
+   a KEM library, ../spec.pvl, ../proto.pvl and a kdf-*.pvl library.
+
+   The stream cipher is non-malleable symmetric encryption here, as in the
+   original; the replacement rules below give the adversary what a stream
+   cipher lets it do to a ciphertext whose contents it knows. *)
+
+type config.
+
+(* One run of a hop on one packet. *)
+type session.
+
+(* The all-zero next_hmac that marks the final hop. *)
+const zero: bitstring.
+
+(* HMAC-SHA256 as an ideal MAC. *)
+fun mac(key, bitstring): bitstring.
+
+(* The stream cipher, as symmetric encryption. *)
+fun senc(key, bitstring): bitstring.
+reduc forall k: key, m: bitstring; sdec(k, senc(k, m)) = m.
+
+(* A decrypted onion frame (oframe, to keep it apart from the transport
+   frame of ../prims.pvl): payload, next_hmac, and the bytes after it. *)
+fun oframe(bitstring, bitstring, bitstring): bitstring [data].
+
+(* A failure message before encryption: the tag and the message. *)
+fun failmsg(bitstring, bitstring): bitstring [data].
+
+(* What a stream cipher lets anyone do to a ciphertext whose field contents
+   it knows: replace that field. *)
+reduc forall k: key, p: bitstring, h: bitstring, t: bitstring, x: bitstring;
+        setPayload(senc(k, oframe(p, h, t)), p, x) =
+            senc(k, oframe(x, h, t)).
+reduc forall k: key, p: bitstring, h: bitstring, t: bitstring, x: bitstring;
+        setHmac(senc(k, oframe(p, h, t)), h, x) =
+            senc(k, oframe(p, x, t)).
+reduc forall k: key, p: bitstring, h: bitstring, t: bitstring, x: bitstring;
+        setTail(senc(k, oframe(p, h, t)), t, x) =
+            senc(k, oframe(p, h, x)).
+reduc forall k: key, g: bitstring, m: bitstring, x: bitstring;
+        setFailTag(senc(k, failmsg(g, m)), g, x) = senc(k, failmsg(x, m)).
+reduc forall k: key, g: bitstring, m: bitstring, x: bitstring;
+        setFailMsg(senc(k, failmsg(g, m)), m, x) = senc(k, failmsg(g, x)).
+
+(* The packet HMAC: version, ciphertext, routing info, associated data. *)
+letfun pmac(k: key, v: bitstring, ct: bitstring, ri: bitstring,
+            ad: bitstring) =
+    mac(k, (v, ct, ri, ad)).
+
+(* The failure message's tag. *)
+letfun ftag(s: bitstring, m: bitstring) = mac(um(s), m).
+
+(* A run of a hop recorded a replay tag. *)
+event Record(bitstring, session).
+
+(* The replay log, as the assumption that it is atomic and never forgets:
+   a tag is recorded by at most one run. *)
+restriction t: bitstring, a: session, b: session;
+    event(Record(t, a)) && event(Record(t, b)) ==> a = b.
+
+(* The origin node built a frame for the hop that shares this secret. *)
+event Built(config, bitstring, bitstring, bitstring, bitstring, bitstring).
+
+(* A hop accepted a packet: secret, payload, associated data, next_hmac and
+   tail. *)
+event Accept(bitstring, bitstring, bitstring, bitstring, bitstring).
+
+(* A hop forwarded the packet it accepted under this secret. *)
+event Forward(bitstring, bitstring, bitstring).
+
+(* A hop produced a failure message under this secret. *)
+event HopFailed(bitstring, bitstring).
+
+(* The origin node attributed a failure message to the hop that shares this
+   secret. *)
+event Attributed(config, bitstring, bitstring).
+
+(* A hop with private key sk. It processes any packet under any associated
+   data, so it is also a decapsulation oracle for whatever ciphertext the
+   adversary sends it, including one taken from a handshake. *)
+let Hop(sk: skey) =
+    in(c, (v: bitstring, ct: bitstring, ri: bitstring, hm: bitstring,
+           ad: bitstring));
+    if v = ver then
+    let ss = decap(sk, ct) in
+    if hm = pmac(mu(ss), v, ct, ri, ad) then
+    let oframe(pl, nh, tail) = sdec(rho(ss), ri) in
+    new runid: session;
+    event Record(rtag(ss), runid);
+    event Accept(ss, pl, ad, nh, tail);
+    (
+        if nh <> zero then
+        let (nct: bitstring, rest: bitstring) = tail in
+        event Forward(ss, nct, rest);
+        out(c, (v, nct, rest, nh))
+    ) | (
+        in(c, m: bitstring);
+        event HopFailed(ss, m);
+        out(c, senc(ammag(ss), failmsg(ftag(ss, m), m)))
+    ) | (
+        in(c, x: bitstring);
+        out(c, senc(ammag(ss), x))
+    ).
+
+(* A one-hop route. *)
+let Origin1(cfg: config, pkA: bitstring, plA: bitstring) =
+    in(c, ad: bitstring);
+    new rA: rand; new pad: bitstring;
+    let ssA = kemss(pkA, rA) in
+    let ctA = encap(pkA, rA) in
+    let riA = senc(rho(ssA), oframe(plA, zero, pad)) in
+    let hA = pmac(mu(ssA), ver, ctA, riA, ad) in
+    event Built(cfg, ssA, plA, ad, zero, pad);
+    out(c, (ver, ctA, riA, hA));
+    in(c, f: bitstring);
+    let failmsg(tA, mA) = sdec(ammag(ssA), f) in
+    if tA = ftag(ssA, mA) then
+    event Attributed(cfg, ssA, mA).
+
+(* A two-hop route. *)
+let Origin2(cfg: config, pkA: bitstring, pkB: bitstring, plA: bitstring,
+            plB: bitstring) =
+    in(c, ad: bitstring);
+    new rA: rand; new rB: rand; new pad: bitstring;
+    let ssA = kemss(pkA, rA) in
+    let ctA = encap(pkA, rA) in
+    let ssB = kemss(pkB, rB) in
+    let ctB = encap(pkB, rB) in
+    let riB = senc(rho(ssB), oframe(plB, zero, pad)) in
+    let hB = pmac(mu(ssB), ver, ctB, riB, ad) in
+    let riA = senc(rho(ssA), oframe(plA, hB, (ctB, riB))) in
+    let hA = pmac(mu(ssA), ver, ctA, riA, ad) in
+    event Built(cfg, ssB, plB, ad, zero, pad);
+    event Built(cfg, ssA, plA, ad, hB, (ctB, riB));
+    out(c, (ver, ctA, riA, hA));
+    in(c, f: bitstring);
+    let f1 = sdec(ammag(ssA), f) in
+    (
+        let failmsg(tA, mA) = f1 in
+        if tA = ftag(ssA, mA) then
+        event Attributed(cfg, ssA, mA)
+    ) | (
+        let failmsg(tB, mB) = sdec(ammag(ssB), f1) in
+        if tB = ftag(ssB, mB) then
+        event Attributed(cfg, ssB, mB)
+    ).
+
+(* A three-hop route. *)
+let Origin3(cfg: config, pkA: bitstring, pkB: bitstring, pkC: bitstring,
+            plA: bitstring, plB: bitstring, plC: bitstring) =
+    in(c, ad: bitstring);
+    new rA: rand; new rB: rand; new rC: rand; new pad: bitstring;
+    let ssA = kemss(pkA, rA) in
+    let ctA = encap(pkA, rA) in
+    let ssB = kemss(pkB, rB) in
+    let ctB = encap(pkB, rB) in
+    let ssC = kemss(pkC, rC) in
+    let ctC = encap(pkC, rC) in
+    let riC = senc(rho(ssC), oframe(plC, zero, pad)) in
+    let hC = pmac(mu(ssC), ver, ctC, riC, ad) in
+    let riB = senc(rho(ssB), oframe(plB, hC, (ctC, riC))) in
+    let hB = pmac(mu(ssB), ver, ctB, riB, ad) in
+    let riA = senc(rho(ssA), oframe(plA, hB, (ctB, riB))) in
+    let hA = pmac(mu(ssA), ver, ctA, riA, ad) in
+    event Built(cfg, ssC, plC, ad, zero, pad);
+    event Built(cfg, ssB, plB, ad, hC, (ctC, riC));
+    event Built(cfg, ssA, plA, ad, hB, (ctB, riB));
+    out(c, (ver, ctA, riA, hA));
+    in(c, f: bitstring);
+    let f1 = sdec(ammag(ssA), f) in
+    (
+        let failmsg(tA, mA) = f1 in
+        if tA = ftag(ssA, mA) then
+        event Attributed(cfg, ssA, mA)
+    ) | (
+        let f2 = sdec(ammag(ssB), f1) in
+        (
+            let failmsg(tB, mB) = f2 in
+            if tB = ftag(ssB, mB) then
+            event Attributed(cfg, ssB, mB)
+        ) | (
+            let failmsg(tC, mC) = sdec(ammag(ssC), f2) in
+            if tC = ftag(ssC, mC) then
+            event Attributed(cfg, ssC, mC)
+        )
+    ).
