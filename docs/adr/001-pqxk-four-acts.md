@@ -71,6 +71,13 @@ appears, `kem` should move to its own module, as the design draft said.
 Any new KEM added to `kem.All()` is covered by the handshake tests with no
 change here.
 
+## Addendum, 2026-12-21
+
+Act one's two fields have since been swapped, to `e, skem`, and the protocol
+name changed, to follow the Noise project's ML-KEM draft, which calls this
+pattern X1Kmlkem. See [ADR-002](002-noise-draft-x1kmlkem.md). The rest of this
+record stands.
+
 ## Considered and not done
 
 **XK with the hybrid forward secrecy extension.** Keep BOLT 8's XK over

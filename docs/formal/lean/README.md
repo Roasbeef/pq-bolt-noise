@@ -1,6 +1,6 @@
 # The handshake in Lean
 
-A Lean 4 model of the pqXK handshake of `machine.go`, `cipher.go` and
+A Lean 4 model of the X1Kmlkem handshake of `machine.go`, `cipher.go` and
 `transport.go`, with its state as a type indexed by role and stage, and
 machine-checked proofs of four properties: correctness, transcript
 agreement, rejection of altered acts, and the transport nonce and rekey
@@ -135,7 +135,7 @@ what it takes for the same state to accept any other act `a'`.
 
 | Act | Theorem | If `a' ≠ a` is accepted, then |
 |---|---|---|
-| One | `recvAct1_altered` | `Collision1`: the hash of `h ‖ ct'` or of `H(h ‖ ct') ‖ e'` collides with the one from `a`; or `Forgery1`: the AEAD accepted act `a'`'s tag at a (key, counter, associated data, ciphertext) query other than `a`'s. |
+| One | `recvAct1_altered` | `Collision1`: the hash of `h ‖ e'` or of `H(h ‖ e') ‖ ct'` collides with the one from `a`; or `Forgery1`: the AEAD accepted act `a'`'s tag at a (key, counter, associated data, ciphertext) query other than `a`'s. |
 | Two | `recvAct2_altered` | `Collision2`: the hash of `h ‖ ct'` collides with the one from `a`; or `Forgery2`, as for act one. |
 | Three | `recvAct3_altered` | `Forgery3`: the AEAD accepted a different query for the encrypted static key, or, that field being unchanged, for the tag. |
 | Four | `recvAct4_altered` | `Forgery4`: the same for the encrypted ciphertext and the tag under `temp_k3`. |
@@ -239,7 +239,8 @@ forbids.
 ## Checks that the checks bite
 
 Each row was a single change in a copy of this directory, followed by a
-build. Every one failed the build; the tree here is unchanged.
+build. Every one failed the build; the tree here is unchanged. These were run
+on 2026-12-08, before act one's two fields were swapped, and not again.
 
 | Change | Fails at |
 |---|---|

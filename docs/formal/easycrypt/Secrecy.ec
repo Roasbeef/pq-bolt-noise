@@ -60,14 +60,14 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
     r <- None;
     if (rst = 0) {
       rst <- 3;
-      h <- mixct hR m.`1;
-      if (m.`1 = ct1) {
+      h <- mixpk hR m.`1;
+      if (m.`2 = ct1) {
         tk <@ S.tk1();
-        h <- mixpk h m.`2;
+        h <- mixct h m.`2;
         if (open0 tk 0 h m.`3) {
           h <- mixtag h m.`3;
-          if (pk_ok m.`2) {
-            es <$ enc m.`2;
+          if (pk_ok m.`1) {
+            es <$ enc m.`1;
             h <- mixct h es.`2;
             tk <@ S.tk2(es.`1);
             c2 <- seal0 tk 0 h;
@@ -81,14 +81,14 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
           }
         }
       } else {
-        oss <@ DO.decaps(m.`1);
+        oss <@ DO.decaps(m.`2);
         if (oss <> None) {
           (ck, tk) <- hkdf ck0 (Some (oget oss));
-          h <- mixpk h m.`2;
+          h <- mixct h m.`2;
           if (open0 tk 0 h m.`3) {
             h <- mixtag h m.`3;
-            if (pk_ok m.`2) {
-              es <$ enc m.`2;
+            if (pk_ok m.`1) {
+              es <$ enc m.`1;
               h <- mixct h es.`2;
               (ck, tk) <- hkdf ck (Some es.`1);
               c2 <- seal0 tk 0 h;
@@ -227,9 +227,9 @@ module Body (M : Mode) (A : Adv) (S : KS) (DO : KEM.Oracles_CCA) = {
     SO.esk <- kE.`2;
     SO.ct1 <- c;
     SO.hR <- h0 pk;
-    h <- mixct SO.hR c;
+    h <- mixpk SO.hR kE.`1;
     tk <@ S.tk1();
-    h <- mixpk h kE.`1;
+    h <- mixct h c;
     c1 <- seal0 tk 0 h;
     SO.ih <- mixtag h c1;
     SO.ist <- 0;
@@ -242,7 +242,7 @@ module Body (M : Mode) (A : Adv) (S : KS) (DO : KEM.Oracles_CCA) = {
     SO.rtk <- witness;
     SO.itk <- witness;
     SO.rh <- witness;
-    b' <@ A(SO(M, S, DO)).run(pk, kI.`1, kI.`2, (c, kE.`1, c1), kE.`2);
+    b' <@ A(SO(M, S, DO)).run(pk, kI.`1, kI.`2, (kE.`1, c, c1), kE.`2);
     return b';
   }
 }.
@@ -396,7 +396,7 @@ call (_:
 + proc; sp.
   if; first by move=> />.
   - sp.
-    case (m{2}.`1 = SO.ct1{2}).
+    case (m{2}.`2 = SO.ct1{2}).
     + rcondt{2} 1; first by auto.
       rcondt{1} 1; first by auto => /> /#.
       inline *; sp.
@@ -706,7 +706,7 @@ call (_: dec KEM.O_CCA2_Default.sk SO.ct1 <> Some BV.ks,
 + proc; sp.
   if; first by move=> />.
   - sp.
-    case (m{2}.`1 = SO.ct1{2}).
+    case (m{2}.`2 = SO.ct1{2}).
     + rcondt{2} 1; first by auto.
       rcondt{1} 1; first by auto => /> /#.
       inline *; sp.

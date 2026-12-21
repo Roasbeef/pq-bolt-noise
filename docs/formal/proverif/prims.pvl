@@ -1,4 +1,4 @@
-(* Primitives shared by every variant of the pqXK model.
+(* Primitives shared by every variant of the X1Kmlkem model.
 
    Everything here is an ideal symbolic primitive. Hashes and key
    derivations are one-way functions with no algebra, the AEAD is perfect,

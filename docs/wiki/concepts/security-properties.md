@@ -1,7 +1,7 @@
 ---
 title: Security properties
 type: concept
-updated: 2026-12-08
+updated: 2026-12-21
 sources: [docs/spec/pq-transport.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/lean/README.md, docs/formal/easycrypt/README.md, docs/next.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
 ---
 
@@ -89,13 +89,15 @@ against BOLT 8's transport vectors; the handshake vectors are self-generated.
 
 ## Not checked
 
-No independent implementation has consumed the vectors. Nothing about timing:
+No independent implementation has consumed the vectors, though the tests
+reproduce two of the Noise ML-KEM draft's own (see
+[testing](../implementation/testing.md)). Nothing about timing:
 the KEM code is pq-sphinx's, with no constant-time audit, and secrets are not
 zeroized. There is no `net.Conn` wrapper, listener, or interoperation with
 lnd. Model gaps: one message each way, no mid-session compromise, no
 randomness compromise. The shared key with the onion protocol is modelled
 only symbolically; joint security under one IND-CCA key with both
 protocols' decapsulation oracles is unproven.
-Denial of service is a stated concern: act one is `1 + C + P + 16` bytes and
+Denial of service is a stated concern: act one is `1 + P + C + 16` bytes and
 costs one decapsulation before anything is authenticated, and no cheaper
 first act or cookie is specified.

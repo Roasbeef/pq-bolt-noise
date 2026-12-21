@@ -1,6 +1,6 @@
-# Encrypted and Authenticated Transport with KEMs (pqXK)
+# Encrypted and Authenticated Transport with KEMs (X1Kmlkem)
 
-Status: draft 0, 2026-12-07. Intended as the KEM counterpart of BOLT #8.
+Status: draft 0, 2026-12-07, revised 2026-12-21. Intended as the KEM counterpart of BOLT #8.
 Nothing here is deployed, no suite or version byte is assigned, and no
 security proof exists (see [Security considerations](#security-considerations)).
 
@@ -19,13 +19,14 @@ later solves the discrete logarithm problem recovers the transport keys.
 A KEM is not a drop-in for Diffie-Hellman. Only the holder of a public key
 can be encapsulated to, and only the encapsulating side chooses the secret,
 so each Diffie-Hellman token becomes a ciphertext that travels one way.
-Post Quantum Noise [1] gives the KEM form of every Noise pattern. The form
-of XK is pqXK (Figure 2 of [1]):
+Post Quantum Noise [1] gives the KEM form of every Noise pattern, and the
+Noise ML-KEM draft [5] gives them names, processing rules and test vectors
+within the Noise framework. The form of XK is the draft's X1Kmlkem:
 
-    pqXK:
+    X1Kmlkem:
       <- s
       ...
-      -> skem, e
+      -> e, skem
       <- ekem
       -> s
       <- skem
@@ -39,6 +40,10 @@ initiator's static key once it has learned that key, so there is a fourth
 act, sent by the responder. The initiator is authenticated only when the
 responder reads something it encrypted under keys that include the act
 four secret, which is its first transport message.
+
+The paper calls this pattern pqXK (Figure 2 of [1]) and has the two tokens of
+the first message in the other order, `skem, e`. This document follows the
+draft; [ADR-002](../adr/002-noise-draft-x1kmlkem.md) says why.
 
 Everything else is kept from BOLT #8: the prologue, the HKDF and SHA-256
 key schedule, ChaCha20-Poly1305 with BOLT #8's nonce encoding, the version
@@ -124,13 +129,21 @@ A *suite* fixes what both ends must agree on:
 
 The protocol name of a suite is
 
-    protocolName = "Noise_pqXK_" || kem_name || "_ChaChaPoly_SHA256"
+    protocolName = "Noise_X1Kmlkem_" || kem_name || "_ChaChaPoly_SHA256"
 
 where `kem_name` is the KEM's name as the reference implementation's
-`kem.Scheme.Name` returns it, for example
-`Noise_pqXK_ML-KEM-768_ChaChaPoly_SHA256` or
-`Noise_pqXK_DHKEM-secp384k1+ML-KEM-768_ChaChaPoly_SHA256`. The KEM name is
-part of the protocol name so that two suites never derive the same keys.
+`kem.Scheme.Name` returns it, with every `-` removed, for example
+`Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256` or
+`Noise_X1Kmlkem_DHKEMsecp384k1+MLKEM768_ChaChaPoly_SHA256`. The KEM name is
+part of the protocol name so that two suites never derive the same keys. No
+two schemes of the reference implementation give the same name.
+
+The Noise ML-KEM draft defines the pattern for `MLKEM768` and `MLKEM1024`,
+alone or followed by a Diffie-Hellman function as in `MLKEM768+P521`. With
+those two KEMs alone the handshake is the draft's. Every other KEM, and every
+hybrid of pq-sphinx, is an extension by this document under a name of its own:
+pq-sphinx's hybrids order and combine their halves differently from the
+draft's.
 
 **Open.** No suite is assigned and no version byte is reserved. The
 reference implementation takes the version and the KEM as parameters, and
@@ -186,34 +199,34 @@ hash in step 1 is also what the Noise framework prescribes.
 
 ## Act One
 
-    -> skem, e
+    -> e, skem
 
 Sent from initiator to responder.
 
-    version (1) || ct (C) || e.pub (P) || c (16)        1 + C + P + 16 bytes
+    version (1) || e.pub (P) || ct (C) || c (16)        1 + P + C + 16 bytes
 
 The initiator:
 
-1. `(ct, ss) = Encaps(rs)`
-2. `h = SHA256(h || ct)`
-3. `ck, temp_k1 = HKDF(ck, ss)`
-4. `e = KeyGen()`
-5. `h = SHA256(h || e.pub)`
+1. `e = KeyGen()`
+2. `h = SHA256(h || e.pub)`
+3. `(ct, ss) = Encaps(rs)`
+4. `h = SHA256(h || ct)`
+5. `ck, temp_k1 = HKDF(ck, ss)`
 6. `c = encryptWithAD(temp_k1, 0, h, zero)`
 7. `h = SHA256(h || c)`
-8. Sends `version || ct || e.pub || c`.
+8. Sends `version || e.pub || ct || c`.
 
 The responder:
 
-1. MUST read exactly `1 + C + P + 16` bytes, and abort if the connection
+1. MUST read exactly `1 + P + C + 16` bytes, and abort if the connection
    ends first.
-2. Parses them as `version`, `ct`, `e`, `c`.
+2. Parses them as `version`, `e`, `ct`, `c`.
 3. MUST abort if `version` is not the suite's version.
-4. `h = SHA256(h || ct)`
-5. `ss = Decaps(s.priv, ct)`. MUST abort if it fails; see
+4. `h = SHA256(h || e)`, with `e` as received.
+5. `h = SHA256(h || ct)`
+6. `ss = Decaps(s.priv, ct)`. MUST abort if it fails; see
    [Decapsulation failures](#decapsulation-failures).
-6. `ck, temp_k1 = HKDF(ck, ss)`
-7. `h = SHA256(h || e)`, with `e` as received.
+7. `ck, temp_k1 = HKDF(ck, ss)`
 8. `decryptWithAD(temp_k1, 0, h, c)`. MUST abort if the tag does not
    verify. This fails if the initiator used a different static key for the
    responder, a different protocol name or prologue, or if any byte of the
@@ -526,7 +539,7 @@ prose in the pq-sphinx specification, not a proof, and this protocol
 inherits it unchanged.
 
 **Denial of service.** Act one costs the responder one decapsulation and is
-`1 + C + P + 16` bytes before anything is authenticated: 2,289 bytes for
+`1 + P + C + 16` bytes before anything is authenticated: 2,289 bytes for
 ML-KEM-768. No cheaper first act or cookie is specified.
 
 ## Choices the source does not settle
@@ -534,10 +547,12 @@ ML-KEM-768. No cheaper first act or cookie is specified.
 Post Quantum Noise fixes the pattern but its prose and its generated
 pseudocode for pqXK (Algorithm 16 of [1]) disagree or are silent on several
 points. This document chooses as follows. Each choice is a wire-format
-decision recorded in [ADR-001](../adr/001-pqxk-four-acts.md).
+decision recorded in [ADR-001](../adr/001-pqxk-four-acts.md), and the first in
+[ADR-002](../adr/002-noise-draft-x1kmlkem.md).
 
 | Point | This document | Algorithm 16 | Reason |
 |---|---|---|---|
+| Order in act one | `e`, then `skem`, as in the Noise ML-KEM draft [5]. | `skem`, then `e`. | The draft has vectors and other implementations to check against. Both fields are hashed before the tag in either order. |
 | `e` in act one | Sent in the clear and hashed, as the Noise framework does and as the paper's prose says ("except the ephemeral key shares"). | Appended to the payload and encrypted under `temp_k1`. | Same size either way, since a tag is sent in both. Hiding `e` protects nothing that the act one secret does not already protect. |
 | `s` and the payload in act three | Two AEAD calls, `s` then an empty payload, as Noise and BOLT #8 do. | One AEAD call over `s` and the payload. | Keeps BOLT #8's act three layout. Costs 16 bytes. |
 | End of act four | A tag under `temp_k3`, then the split, as Noise and BOLT #8 do. | The session keys come straight from the final secret and the first payload is under the responder's session key. | Keeps one `MixKey` and one `Split` rule for every act. Act four is the same size as Algorithm 16's fourth message with an empty payload; the responder's first message then follows in its own BOLT #8 frame. |
@@ -550,15 +565,15 @@ decision recorded in [ADR-001](../adr/001-pqxk-four-acts.md).
 
 | | BOLT #8 | This document |
 |---|---|---|
-| Protocol name | `Noise_XK_secp256k1_ChaChaPoly_SHA256` | `Noise_pqXK_<kem>_ChaChaPoly_SHA256` |
+| Protocol name | `Noise_XK_secp256k1_ChaChaPoly_SHA256` | `Noise_X1Kmlkem_<kem>_ChaChaPoly_SHA256` |
 | Acts | three | four |
-| Act one | `e`, `es` | `skem`, `e` |
+| Act one | `e`, `es` | `e`, `skem` |
 | Act two | `e`, `ee` | `ekem` (the responder has no ephemeral key) |
 | Act three | `s`, `se` | `s` |
 | Act four | none | `skem` |
 | Initiator authenticated | after act three | after its first transport message |
 | Version byte | 0 | not assigned; vectors use 1 |
-| Act sizes | 50, 50, 66 | `1+C+P+16`, `1+C+16`, `1+P+32`, `1+C+32` |
+| Act sizes | 50, 50, 66 | `1+P+C+16`, `1+C+16`, `1+P+32`, `1+C+32` |
 | Hash, KDF, AEAD, nonces, framing, rotation | as BOLT #8 | unchanged |
 
 ## Not yet specified
@@ -578,13 +593,21 @@ decision recorded in [ADR-001](../adr/001-pqxk-four-acts.md).
 DHKEM-secp384k1+ML-KEM-768 and DHKEM-P521+ML-KEM-768. Each lists the KEM,
 the version, the protocol name, the seeds the static keys are derived from,
 the static public keys, the seeds that SHAKE-256 expands into each side's
-randomness (the initiator draws the encapsulation seed of act one and then
-its ephemeral key seed; the responder draws the encapsulation seeds of acts
+randomness (the initiator draws its ephemeral key seed and then the
+encapsulation seed of act one; the responder draws the encapsulation seeds of acts
 two and four), `ck` and `h` after initialization and after each act, the
 four acts, both transport keys, and transport messages: the responder's
 first message, then the initiator's messages 0, 1, 500, 501, 1000 and 1001
 of 1002 copies of `hello`, which cross both key rotations. The transport
 layer also reproduces BOLT #8's own message encryption vectors.
+
+`testdata/noise-mlkem-draft.json` holds two of the Noise ML-KEM draft's own
+X1Kmlkem vectors, for ML-KEM-768 and ML-KEM-1024 alone. They use BLAKE2s,
+another prologue and non-empty payloads, and one uses AES-GCM, so they are not
+handshakes of this protocol. The reference implementation's tests reproduce
+them with a separate implementation of the pattern, and check that the
+separate implementation and this one agree when given this protocol's
+parameters.
 
 The vectors exercise the KEM through its deterministic, seeded algorithms
 (`DeriveKeyPair` and `Encapsulate` with a seed), which the reference
@@ -602,3 +625,7 @@ implementation's `kem.Scheme` exposes.
    https://noiseprotocol.org/noise.html.
 4. pq-sphinx, KEM Sphinx for Lightning,
    https://github.com/Roasbeef/pq-sphinx.
+5. ML-KEM for the Noise Protocol Framework, early draft,
+   https://github.com/noiseprotocol/noise_update/blob/main/NoiseMLKEM.md.
+   Read at the commit named in
+   [docs/raw/2026-12-21-noise-mlkem-draft.md](../raw/2026-12-21-noise-mlkem-draft.md).

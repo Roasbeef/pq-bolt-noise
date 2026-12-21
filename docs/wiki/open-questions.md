@@ -1,8 +1,8 @@
 ---
 title: Open questions
 type: questions
-updated: 2026-12-09
-sources: [docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
+updated: 2026-12-21
+sources: [docs/adr/002-noise-draft-x1kmlkem.md, docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
 ---
 
 # Open questions
@@ -108,7 +108,11 @@ Related to [#4](https://github.com/Roasbeef/pq-bolt-noise/issues/4) and
 cites for it; neither has this question as its own title.
 
 **An independent implementation.** The vectors are self-generated, so a
-shared misreading of the spec would pass. A second implementation that
+shared misreading of the spec would pass. Part of this is now covered: the
+handshake pattern and key schedule are tied to the Noise ML-KEM draft's
+vectors for plain ML-KEM, through a second implementation in `draft_test.go`
+written in this repository. What nobody else has checked is the framing, the
+parameters and the hybrids. A second implementation that
 consumes `testdata/vectors.json` and reproduces every field is the handoff's
 second step. Blocks: calling the spec unambiguous. See
 [testing](implementation/testing.md).
@@ -125,13 +129,19 @@ timing argument in the spec is not measured. Blocks: any deployment claim.
 Discussed in the README and the spec.
 Tracked in [#9](https://github.com/Roasbeef/pq-bolt-noise/issues/9).
 
-**Protocol name characters.** KEM names contain `-` and `+`, as in
-`Noise_pqXK_DHKEM-secp384k1+ML-KEM-768_ChaChaPoly_SHA256`. Whether that fits
-the Noise framework's naming rules was not checked against its text. Blocks:
-nothing in this repository, since both ends use the same string; it matters
-for compatibility with other Noise libraries. See
-[next.md](../next.md) and the [Noise source page](sources/noise-framework.md).
-Tracked in [#10](https://github.com/Roasbeef/pq-bolt-noise/issues/10).
+**The draft's hybrid format.** The Noise ML-KEM draft forms a hybrid as
+ML-KEM first with an x-only NIST curve point, and mixes the two raw secrets
+into the chaining key by concatenation. pq-sphinx's hybrids, used here, put the
+curve first and combine the secrets with a PRF. Following the draft exactly
+would make `MLKEM768+P521` interoperable with other Noise libraries, and
+concatenating the secrets takes away
+the assumption that the hybrid is an IND-CCA KEM by itself, on which the
+EasyCrypt proof rests. The owner ruled on 2026-12-21 that P-521 points are not sent
+x-only: libp521's packed form carries the y parity in one of the seven spare
+bits of the same 66 bytes. A suite built that way has a different encoding from
+the draft's `MLKEM768+P521`, so it needs a name of its own. See
+[ADR-002](../adr/002-noise-draft-x1kmlkem.md) and
+[KEM requirements](concepts/kem-requirements.md).
 
 **Dual-stack negotiation.** How a node that speaks both BOLT 8 and this
 protocol chooses between them. The version byte is the only mechanism the

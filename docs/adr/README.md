@@ -13,3 +13,5 @@ what follows from it, and what was considered and not done.
 - [001](001-pqxk-four-acts.md): the handshake is pqXK in four explicit
   acts over pq-sphinx's `kem.Scheme`, with BOLT 8's symmetric layer kept,
   and not XK with the hybrid forward secrecy extension.
+- [002](002-noise-draft-x1kmlkem.md): act one is `e, skem` and the protocol
+  name is `Noise_X1Kmlkem_...`, as in the Noise ML-KEM draft.

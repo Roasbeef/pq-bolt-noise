@@ -1,5 +1,13 @@
 # Handoff
 
+Update, 2026-12-21: act one is now `e, skem` and the protocol name
+`Noise_X1Kmlkem_<kem>_ChaChaPoly_SHA256`, following the Noise ML-KEM draft
+([ADR-002](adr/002-noise-draft-x1kmlkem.md)). The code, vectors, spec and all
+four formal models changed together. The next change is the hybrid format:
+ML-KEM first, P-521 points in libp521's 66-byte packed form, and both raw
+secrets into MixKey, which needs the key-secrecy proof reworked. The dates
+below are those of the earlier runs unless a row says otherwise.
+
 Date: 2026-12-07, with updates on 2026-12-08 and 2026-12-09. Everything
 below is committed and pushed on `main`, which was at `701be30` (the merge
 of pull request #18) when the 2026-12-09 lint pass started. That merge
@@ -16,7 +24,7 @@ targets and a ProVerif model.
 
 | Piece | Where | State |
 |---|---|---|
-| Wire format | `docs/spec/pq-transport.md` | Draft 0. pqXK in four acts with BOLT 8 framing. |
+| Wire format | `docs/spec/pq-transport.md` | Draft 0. X1Kmlkem in four acts with BOLT 8 framing. |
 | Handshake and transport | `params.go`, `machine.go`, `cipher.go`, `transport.go` | Complete for the state machine: four acts, split, framing, rotation. No `net.Conn` wrapper. |
 | Randomness hardening | `seec.go` | Optional `SEECReader`; the spec recommends SEEC, local only. |
 | Size printer | `cmd/actsize` | `make sizes`. |
@@ -26,6 +34,7 @@ targets and a ProVerif model.
 | Lean model | `docs/formal/lean/` | The handshake with stage-indexed state; functional theorems and a check against the vectors. `make lean`. |
 | EasyCrypt proof | `docs/formal/easycrypt/` | Initiator key secrecy, computational, classical, one session each side. `make easycrypt`. |
 | Decision | `docs/adr/001-pqxk-four-acts.md` | Accepted for the draft; not ruled on by the owner. |
+| Decision | `docs/adr/002-noise-draft-x1kmlkem.md` | Accepted by the owner, 2026-12-21. |
 
 The dependency on pq-sphinx is the published module at commit
 `4c390a45aef8` (`go get github.com/roasbeef/pq-sphinx@main` on 2026-12-07),
@@ -35,7 +44,8 @@ with no `replace` directive.
 
 | Claim | How it is known |
 |---|---|
-| The draft's pattern is pqXK as the paper gives it | Read in Figure 2 of the author's copy of eprint 2022/539, dated May 19, 2022. The eprint PDF itself was behind a Cloudflare challenge and was not read. |
+| The handshake is the Noise ML-KEM draft's X1Kmlkem | `draft_test.go`, 2026-12-21: a second implementation reproduces two of the draft's vectors and agrees with the package for all 14 schemes. Plain ML-KEM only; the hybrids are not the draft's. |
+| The design draft's pattern is pqXK as the paper gives it | Read in Figure 2 of the author's copy of eprint 2022/539, dated May 19, 2022. The eprint PDF itself was behind a Cloudflare challenge and was not read. |
 | `make check` passes | Run on 2026-12-09 on the `docs-pass` branch: gofmt, vet, race tests, coverage, doc check; exit 0. Also run on 2026-12-07 and at the 2026-12-08 merge. |
 | Coverage 99.7% of statements | `go test -cover`, rerun on 2026-12-09 with the same figure. The one uncovered branch is a non-ciphertext error from `Decapsulate`, which no implemented scheme returns for a key of its own type. |
 | The symmetric layer is BOLT 8's | `TestBolt8TransportVectors` reproduces BOLT 8's message encryption vectors, messages 0, 1, 500, 501, 1000 and 1001. |
@@ -60,7 +70,7 @@ going on with no ciphertext is wrong whatever the KEM does.
 These are recorded in ADR-001 and the spec's "Choices the source does not
 settle". Revisit only with a reason the ADR does not already weigh.
 
-- pqXK, not XK with the hybrid forward secrecy extension.
+- The KEM form of XK (X1Kmlkem since ADR-002), not XK with the hybrid forward secrecy extension.
 - Four explicit acts; the responder may send act four and its `init` in one
   flight, and accepts the initiator only after decrypting its first
   transport message.
@@ -139,9 +149,8 @@ by URI, which is the node URI format item below.
   obtains the claimed initiator's static key. The spec limits that flight
   to what it would send to anyone claiming the key. Whether `init` alone is
   acceptable there is for the owner.
-- **Protocol name characters.** The KEM names contain `-` and `+`. Whether
-  that fits the Noise framework's naming rules was not checked against the
-  Noise specification.
+- **The draft's hybrid format.** See the update at the top and
+  [open questions](wiki/open-questions.md).
 - **Dual-stack negotiation** between BOLT 8 and this protocol.
 - **Denial of service.** Act one is 2,289 bytes for ML-KEM-768 and costs the
   responder one decapsulation before anything is authenticated.

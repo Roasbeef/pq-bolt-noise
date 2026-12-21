@@ -148,19 +148,19 @@ theorem recvAct4_h {st : State S .initiator .act3} {a : Bytes}
   · contradiction
 
 /-- Sending act one chains its fields. -/
-theorem genAct1_h {st : State S .initiator .start} {e1 eK a : Bytes}
-    {st' : State S .initiator .act1} (h : genAct1 S st e1 eK = some (a, st')) :
+theorem genAct1_h {st : State S .initiator .start} {eK e1 a : Bytes}
+    {st' : State S .initiator .act1} (h : genAct1 S st eK e1 = some (a, st')) :
     ∃ fs, a = buildAct S.version fs ∧ HasLengths fs (lens1 S) ∧
       st'.sym.h = chain S.H st.sym.h fs := by
   simp only [genAct1] at h
   split at h
   · contradiction
-  · rename_i ct ss he
-    split at h
+  · split at h
     · contradiction
-    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    · rename_i ct ss he
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      refine ⟨_, rfl, ⟨S.K.encaps_ct _ _ _ _ he, S.K.pkBytes_length _, ?_, trivial⟩, rfl⟩
+      refine ⟨_, rfl, ⟨S.K.pkBytes_length _, S.K.encaps_ct _ _ _ _ he, ?_, trivial⟩, rfl⟩
       rw [Sym.encrypt_length]; rfl
 
 /-- Sending act two chains its fields. -/
@@ -215,7 +215,7 @@ theorem handshake_transcript (si sr : KeyPair S.K) (σ : Seeds)
       r.tr.h = transcript S (S.K.pkBytes sr.pk) acts ∧ WellFormed S acts := by
   simp only [handshake, Option.bind_eq_bind] at h
   -- Peel the run one step at a time.
-  match g1 : genAct1 S (initiator S si sr.pk) σ.e1 σ.eKey, h with
+  match g1 : genAct1 S (initiator S si sr.pk) σ.eKey σ.e1, h with
   | some (a1, i1), h =>
     simp only [Option.bind_some] at h
     match hr1 : recvAct1 S (responder S sr) a1, h with

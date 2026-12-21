@@ -27,7 +27,7 @@ func TestHandshakeAllSchemes(t *testing.T) {
 			// The spec's formulas, written out here from P and C
 			// rather than taken from Params.
 			P, C := s.PublicKeySize(), s.CiphertextSize()
-			require.Len(t, acts[0], 1+C+P+16)
+			require.Len(t, acts[0], 1+P+C+16)
 			require.Len(t, acts[1], 1+C+16)
 			require.Len(t, acts[2], 1+P+16+16)
 			require.Len(t, acts[3], 1+C+16+16)
@@ -144,7 +144,7 @@ func TestBitFlipFields(t *testing.T) {
 
 		// The fields of each act, as lengths in order.
 		fields := [][]int{
-			{1, C, P, macSize},
+			{1, P, C, macSize},
 			{1, C, macSize},
 			{1, P + macSize, macSize},
 			{1, C + macSize, macSize},
@@ -219,7 +219,7 @@ func TestMismatchedParams(t *testing.T) {
 
 	// Same version and key, different protocol name.
 	renamed := *p.params
-	renamed.protocolName = []byte("Noise_pqXK_other_ChaChaPoly_SHA256")
+	renamed.protocolName = []byte("Noise_X1Kmlkem_other_ChaChaPoly_SHA256")
 	resp, err = NewMachine(&renamed, false, p.respStatic, nil, nil)
 	require.NoError(t, err)
 	require.ErrorIs(t, resp.RecvActOne(act), ErrAuth)
@@ -478,11 +478,11 @@ func TestBadKeyWithValidTag(t *testing.T) {
 	ct, ss, err := kem.Encapsulate(s, shake([]byte("enc")),
 		p.respStatic.Public())
 	require.NoError(t, err)
+	i.mixHash(garbage)
 	i.mixHash(ct)
 	i.mixKey(ss[:])
-	i.mixHash(garbage)
-	act := append([]byte{testVersion}, ct...)
-	act = append(act, garbage...)
+	act := append([]byte{testVersion}, garbage...)
+	act = append(act, ct...)
 	act = append(act, i.encryptAndHash(nil)...)
 	require.ErrorIs(t, p.responder.RecvActOne(act), kem.ErrPublicKey)
 
@@ -518,10 +518,21 @@ func TestExplicitRejectionIsAuth(t *testing.T) {
 		require.False(t, errors.Is(err, kem.ErrCiphertext))
 	}
 
-	// Act one: the static ciphertext is in the clear.
+	// Act one: the static ciphertext is in the clear, after the
+	// ephemeral key. A stale offset would damage the key instead and still
+	// give ErrAuth, so first check that the honest act has a ciphertext to
+	// the responder there.
 	p := newPair(t, s, "explicit")
 	act := p.genAct(t, 1)
-	copy(act[1:], bad)
+	ct := act[1+s.PublicKeySize():][:s.CiphertextSize()]
+	initRand := shake(p.initRandSeed)
+	readN(t, initRand, s.KeySeedSize())
+	_, wantSS, err := kem.Encapsulate(s, initRand, p.respStatic.Public())
+	require.NoError(t, err)
+	gotSS, err := s.Decapsulate(p.respStatic, ct)
+	require.NoError(t, err)
+	require.Equal(t, wantSS, gotSS)
+	copy(ct, bad)
 	check(p.recvAct(1, act))
 
 	// Act two: the ephemeral ciphertext is in the clear.
@@ -570,14 +581,16 @@ func TestRandomnessFailure(t *testing.T) {
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, ErrState)
 
-	// Act one fails at its second draw, the ephemeral key.
+	// Act one fails at its second draw, the encapsulation seed, and
+	// keeps no ephemeral key.
 	i, err = NewMachine(p.params, true, p.initStatic,
 		p.respStatic.Public(),
-		io.MultiReader(bytes.NewReader(make([]byte, s.EncapSeedSize())),
+		io.MultiReader(bytes.NewReader(make([]byte, s.KeySeedSize())),
 			failingReader{}))
 	require.NoError(t, err)
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, errFail)
+	require.ErrorContains(t, err, "encapsulation seed")
 	require.Nil(t, i.localEphemeral)
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, ErrState)
@@ -609,23 +622,35 @@ func TestDecapFailureNotSkipped(t *testing.T) {
 
 	// Act one, forged by anyone who knows the responder's public key.
 	p := newPair(t, s, "decap skipped")
-	f := p.initiator
-	f.mixHash(bad)
-	f.mixKey(nil)
 	e := keyFromLabel(t, s, "forger ephemeral").Public().Bytes()
-	f.mixHash(e)
-	act := append([]byte{testVersion}, bad...)
-	act = append(act, e...)
-	act = append(act, f.encryptAndHash(nil)...)
-	require.ErrorIs(t, p.recvAct(1, act), ErrAuth)
+	buildActOne := func(ct, ss []byte) []byte {
+		f := p.initiator
+		f.mixHash(e)
+		f.mixHash(ct)
+		f.mixKey(ss)
+		act := append([]byte{testVersion}, e...)
+		act = append(act, ct...)
+
+		return append(act, f.encryptAndHash(nil)...)
+	}
+
+	// The same construction over a real ciphertext is accepted, so the
+	// forgery below is refused for its ciphertext and not its layout.
+	ct, ss, err := kem.Encapsulate(s, shake([]byte("enc")),
+		p.respStatic.Public())
+	require.NoError(t, err)
+	require.NoError(t, p.recvAct(1, buildActOne(ct, ss[:])))
+
+	p.reset(t)
+	require.ErrorIs(t, p.recvAct(1, buildActOne(bad, nil)), ErrAuth)
 
 	// Act two, forged from the responder's state.
 	p.reset(t)
 	p.runActs(t, 1)
-	f = p.responder
+	f := p.responder
 	f.mixHash(bad)
 	f.mixKey(nil)
-	act = append([]byte{testVersion}, bad...)
+	act := append([]byte{testVersion}, bad...)
 	act = append(act, f.encryptAndHash(nil)...)
 	require.ErrorIs(t, p.recvAct(2, act), ErrAuth)
 

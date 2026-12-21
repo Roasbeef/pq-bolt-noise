@@ -1,7 +1,7 @@
 ---
 title: "Source: Post Quantum Noise"
 type: source
-updated: 2026-12-07
+updated: 2026-12-21
 sources: [docs/raw/2026-12-07-pq-noise-paper.md]
 ---
 
@@ -9,8 +9,9 @@ sources: [docs/raw/2026-12-07-pq-noise-paper.md]
 
 Yawning Angel, Benjamin Dowling, Andreas Hülsing, Peter Schwabe and Florian
 Weber, eprint 2022/539. It gives the KEM form of every Noise pattern, and the
-form of XK is the [pqXK pattern](../concepts/pqxk-pattern.md) this repository
-implements. Pointer and notes: [raw file](../../raw/2026-12-07-pq-noise-paper.md).
+form of XK is pqXK. This repository implements it with the first message's
+tokens in the order of the [Noise ML-KEM draft](noise-mlkem-draft.md); see
+[the pattern](../concepts/pqxk-pattern.md). Pointer and notes: [raw file](../../raw/2026-12-07-pq-noise-paper.md).
 
 ## How it was read
 

@@ -1,8 +1,8 @@
 ---
 title: Overview
 type: overview
-updated: 2026-12-09
-sources: [README.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/next.md, params.go, machine.go]
+updated: 2026-12-21
+sources: [docs/adr/002-noise-draft-x1kmlkem.md, README.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/next.md, params.go, machine.go]
 ---
 
 # Overview
@@ -11,8 +11,8 @@ pq-bolt-noise replaces the three Diffie-Hellman steps of BOLT 8, the
 Lightning transport handshake, with KEM operations. BOLT 8 is
 `Noise_XK_secp256k1_ChaChaPoly_SHA256`. An attacker who records a handshake
 and later solves the discrete logarithm problem reads the whole link. The
-fix is the KEM form of XK from Post Quantum Noise, called
-[pqXK](concepts/pqxk-pattern.md), framed the way BOLT 8 frames XK and
+fix is the KEM form of XK from Post Quantum Noise, in the version
+the Noise ML-KEM draft calls [X1Kmlkem](concepts/pqxk-pattern.md), framed the way BOLT 8 frames XK and
 written against the `kem.Scheme` interface of pq-sphinx so that the KEM can
 be swapped.
 
@@ -59,7 +59,7 @@ version byte is assigned, and the package has had no outside review.
 
 ## Where to read next
 
-Start with the [pqXK pattern](concepts/pqxk-pattern.md), then
+Start with the [X1Kmlkem pattern](concepts/pqxk-pattern.md), then
 [initiator authentication](concepts/four-acts-and-initiator-authentication.md).
 What is undecided is on [open questions](open-questions.md). The handoff in
 [next.md](../next.md) says where the tree stands, and

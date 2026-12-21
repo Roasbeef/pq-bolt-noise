@@ -83,11 +83,11 @@ var stepNames = [...]string{
 //	              <-  GenActFour()
 //	RecvActFour()
 //
-// which is the Post Quantum Noise pattern
+// which is the X1Kmlkem pattern of the Noise ML-KEM draft
 //
 //	<- s
 //	...
-//	-> skem, e
+//	-> e, skem
 //	<- ekem
 //	-> s
 //	<- skem
@@ -99,7 +99,7 @@ var stepNames = [...]string{
 //
 // Every method checks that it is called by the right role at the right
 // step, and any failure leaves the Machine in a terminal state in which
-// every method returns ErrState. A Machine is not safe for concurrent use.
+// every act and message method returns ErrState. A Machine is not safe for concurrent use.
 type Machine struct {
 	symmetricState
 
@@ -261,11 +261,11 @@ func (m *Machine) decapsulate(sk kem.PrivateKey, ct []byte) ([]byte, error) {
 	return ss[:], nil
 }
 
-// GenActOne builds act one: a ciphertext to the responder's static key,
-// whose secret keys the rest of the act, then a fresh ephemeral public key
-// and a tag over both.
+// GenActOne builds act one: a fresh ephemeral public key, then a ciphertext
+// to the responder's static key, and a tag over both under the key that the
+// ciphertext's secret gives.
 //
-//	-> skem, e
+//	-> e, skem
 func (m *Machine) GenActOne() ([]byte, error) {
 	if err := m.expect(true, stepActOne); err != nil {
 		return nil, err
@@ -281,6 +281,14 @@ func (m *Machine) GenActOne() ([]byte, error) {
 func (m *Machine) genActOne() ([]byte, error) {
 	scheme := m.params.scheme
 
+	// e
+	ephemeralKey, err := kem.GenerateKey(scheme, m.rand)
+	if err != nil {
+		return nil, fmt.Errorf("act one: %w", err)
+	}
+	ephemeral := ephemeralKey.Public().Bytes()
+	m.mixHash(ephemeral)
+
 	// skem
 	ct, ss, err := kem.Encapsulate(scheme, m.rand, m.remoteStatic)
 	if err != nil {
@@ -288,21 +296,14 @@ func (m *Machine) genActOne() ([]byte, error) {
 	}
 	m.mixHash(ct)
 	m.mixKey(ss[:])
-
-	// e
-	m.localEphemeral, err = kem.GenerateKey(scheme, m.rand)
-	if err != nil {
-		return nil, fmt.Errorf("act one: %w", err)
-	}
-	ephemeral := m.localEphemeral.Public().Bytes()
-	m.mixHash(ephemeral)
+	m.localEphemeral = ephemeralKey
 
 	tag := m.encryptAndHash(nil)
 
 	act := make([]byte, 0, m.params.ActOneSize())
 	act = append(act, m.params.version)
-	act = append(act, ct...)
 	act = append(act, ephemeral...)
+	act = append(act, ct...)
 	act = append(act, tag...)
 
 	return act, nil
@@ -329,9 +330,13 @@ func (m *Machine) recvActOne(act []byte) error {
 
 	c := m.params.scheme.CiphertextSize()
 	p := m.params.scheme.PublicKeySize()
-	ct := act[1 : 1+c]
-	ephemeral := act[1+c : 1+c+p]
-	tag := act[1+c+p:]
+	ephemeral := act[1 : 1+p]
+	ct := act[1+p : 1+p+c]
+	tag := act[1+p+c:]
+
+	// e. The key is absorbed as received and parsed only after the tag
+	// verifies, so that every change to it fails as a tag failure.
+	m.mixHash(ephemeral)
 
 	// skem
 	m.mixHash(ct)
@@ -340,10 +345,6 @@ func (m *Machine) recvActOne(act []byte) error {
 		return fmt.Errorf("act one: %w", err)
 	}
 	m.mixKey(ss)
-
-	// e. The key is absorbed as received and parsed only after the tag
-	// verifies, so that every change to it fails as a tag failure.
-	m.mixHash(ephemeral)
 
 	if _, err := m.decryptAndHash(tag); err != nil {
 		return fmt.Errorf("act one: %w", ErrAuth)
