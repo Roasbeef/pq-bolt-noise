@@ -2,7 +2,7 @@
 title: Overview
 type: overview
 updated: 2026-12-21
-sources: [docs/adr/002-noise-draft-x1kmlkem.md, README.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/next.md, params.go, machine.go]
+sources: [docs/adr/003-draft-hybrids-packed-p521.md, docs/adr/002-noise-draft-x1kmlkem.md, README.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/next.md, params.go, machine.go]
 ---
 
 # Overview
@@ -13,8 +13,9 @@ Lightning transport handshake, with KEM operations. BOLT 8 is
 and later solves the discrete logarithm problem reads the whole link. The
 fix is the KEM form of XK from Post Quantum Noise, in the version
 the Noise ML-KEM draft calls [X1Kmlkem](concepts/pqxk-pattern.md), framed the way BOLT 8 frames XK and
-written against the `kem.Scheme` interface of pq-sphinx so that the KEM can
-be swapped.
+written against a KEM interface that wraps pq-sphinx's `kem.Scheme`, so
+that the KEM can be swapped. Its own hybrids follow the draft's format with
+packed P-521 points.
 
 ## Where it fits in the stack
 

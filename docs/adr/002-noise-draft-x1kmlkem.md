@@ -73,3 +73,9 @@ draft's pattern and not its hybrid encoding.
 **X-only P-521 points.** Ruled out by the owner on 2026-12-21: libp521's packed form carries the y parity in one of the seven spare
 bits of the same 66 bytes. A suite built that way has a different encoding from
 the draft's `MLKEM768+P521`, so it needs a name of its own.
+
+## Addendum, 2026-12-21
+
+The hybrid format left open above is settled by
+[ADR-003](003-draft-hybrids-packed-p521.md): the draft's format, with
+libp521's packed P-521 points.

@@ -2,7 +2,7 @@
 title: Open questions
 type: questions
 updated: 2026-12-21
-sources: [docs/adr/002-noise-draft-x1kmlkem.md, docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
+sources: [docs/adr/003-draft-hybrids-packed-p521.md, docs/adr/002-noise-draft-x1kmlkem.md, docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
 ---
 
 # Open questions
@@ -129,18 +129,14 @@ timing argument in the spec is not measured. Blocks: any deployment claim.
 Discussed in the README and the spec.
 Tracked in [#9](https://github.com/Roasbeef/pq-bolt-noise/issues/9).
 
-**The draft's hybrid format.** The Noise ML-KEM draft forms a hybrid as
-ML-KEM first with an x-only NIST curve point, and mixes the two raw secrets
-into the chaining key by concatenation. pq-sphinx's hybrids, used here, put the
-curve first and combine the secrets with a PRF. Following the draft exactly
-would make `MLKEM768+P521` interoperable with other Noise libraries, and
-concatenating the secrets takes away
-the assumption that the hybrid is an IND-CCA KEM by itself, on which the
-EasyCrypt proof rests. The owner ruled on 2026-12-21 that P-521 points are not sent
-x-only: libp521's packed form carries the y parity in one of the seven spare
-bits of the same 66 bytes. A suite built that way has a different encoding from
-the draft's `MLKEM768+P521`, so it needs a name of its own. See
-[ADR-002](../adr/002-noise-draft-x1kmlkem.md) and
+**Which hybrid is mandatory.** Settled on 2026-12-21 that the transport's
+own hybrids follow the Noise ML-KEM draft's format with libp521's packed
+P-521 points ([ADR-003](../adr/003-draft-hybrids-packed-p521.md)). Still open:
+whether `ML-KEM-768+P521packed`, ML-KEM-768 alone or something else is the
+mandatory suite, and whether pq-sphinx's curve-first hybrids should stay
+usable over the transport at all. They still work through `FromScheme`.
+What the hybrid adds against a broken ML-KEM is argued, not proven: the
+EasyCrypt proof rests on the ML-KEM half alone. See
 [KEM requirements](concepts/kem-requirements.md).
 
 **Dual-stack negotiation.** How a node that speaks both BOLT 8 and this

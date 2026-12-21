@@ -55,6 +55,7 @@ the key rotation every 1000 messages.
 - [Conventions](#conventions)
 - [KEM requirements](#kem-requirements)
 - [Suites](#suites)
+- [Hybrid KEMs](#hybrid-kems)
 - [Cryptographic functions](#cryptographic-functions)
 - [Handshake state](#handshake-state)
 - [Handshake initialization](#handshake-initialization)
@@ -104,7 +105,9 @@ A KEM used with this protocol:
   use IND-CCA for the static KEMs and IND-CCA with a single decapsulation
   query (IND-1CCA) for the ephemeral KEM [1, Section 4.2]. This protocol
   uses one KEM for both, so IND-CCA covers both.
-- MUST produce a shared secret `ss` of exactly 32 bytes.
+- MUST produce a shared secret `ss` of a fixed length of at least 32 bytes.
+  A single KEM gives 32 bytes. A hybrid of the Noise ML-KEM draft gives its
+  halves' secrets concatenated, which `MixKey` takes whole.
 - MUST have fixed-length public keys and ciphertexts. Acts have no length
   prefix; their lengths follow from `P` and `C`.
 
@@ -114,9 +117,12 @@ unrelated to any honest one, as ML-KEM does.
 [Decapsulation failures](#decapsulation-failures) says how both are
 handled.
 
-The reference implementation takes the KEM as the Go interface `kem.Scheme`
-of [pq-sphinx](https://github.com/Roasbeef/pq-sphinx), whose requirements
-are the same, and never names a scheme or branches on one.
+The reference implementation takes the KEM as its own Go interface `KEM`,
+which is `kem.Scheme` of [pq-sphinx](https://github.com/Roasbeef/pq-sphinx)
+with a shared secret of any fixed length in place of pq-sphinx's 32 bytes.
+`FromScheme` adapts any `kem.Scheme`, and the package `hybrid` holds the
+hybrids of [Hybrid KEMs](#hybrid-kems). The handshake never names a scheme
+or branches on one.
 
 ## Suites
 
@@ -134,16 +140,56 @@ The protocol name of a suite is
 where `kem_name` is the KEM's name as the reference implementation's
 `kem.Scheme.Name` returns it, with every `-` removed, for example
 `Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256` or
-`Noise_X1Kmlkem_DHKEMsecp384k1+MLKEM768_ChaChaPoly_SHA256`. The KEM name is
+`Noise_X1Kmlkem_MLKEM768+P521packed_ChaChaPoly_SHA256`. The KEM name is
 part of the protocol name so that two suites never derive the same keys. No
 two schemes of the reference implementation give the same name.
 
 The Noise ML-KEM draft defines the pattern for `MLKEM768` and `MLKEM1024`,
 alone or followed by a Diffie-Hellman function as in `MLKEM768+P521`. With
-those two KEMs alone the handshake is the draft's. Every other KEM, and every
-hybrid of pq-sphinx, is an extension by this document under a name of its own:
-pq-sphinx's hybrids order and combine their halves differently from the
-draft's.
+those two KEMs alone the handshake is the draft's. The hybrids
+`MLKEM768+P521packed` and `MLKEM1024+P521packed` are built the draft's way
+but encode P-521 points differently, so they carry a name of their own.
+Every other KEM, including the hybrids of pq-sphinx, which order and combine
+their halves differently from the draft, is an extension by this document.
+
+## Hybrid KEMs
+
+A hybrid follows the Noise ML-KEM draft: ML-KEM first, then a
+Diffie-Hellman function `DH`, with nothing combined.
+
+- A public key is the ML-KEM public key followed by the DH public key.
+- `Encaps(pk)` encapsulates to the ML-KEM half, giving `(ct1, ss1)`, and
+  generates a fresh DH key pair `(epk, esk)`. The ciphertext is
+  `ct1 || epk` and the shared secret is `ss1 || DH(esk, pk_dh)`.
+- `Decaps(sk, ct)` decapsulates the ML-KEM half, giving `ss1`, and returns
+  `ss1 || DH(sk_dh, epk)`. If `epk` is not a valid DH public key,
+  decapsulation fails explicitly.
+
+The secret reaches the keys only through `MixKey`, after the ciphertext has
+been hashed into `h`. There is no combiner of the kind pq-sphinx uses, and the
+ciphertext is not an input to `HKDF`.
+
+**P521packed.** The DH function is NIST P-521 [6] with points in the packed
+form of libp521 [7]: 66 bytes, the big-endian x coordinate in the low 521
+bits and the parity of y in the top bit, with the six bits between them
+zero. A public key that is not in this form, whose x is not below the field
+prime, or that is not on the curve is invalid. The DH output is the shared
+point in the same 66-byte form. A secret key is 66 bytes, taken from 66
+random bytes by clearing every bit above the lowest 521. A value that is
+zero or not below the group order fails key generation or encapsulation,
+and so the act; for uniform bytes that has probability below 2^-262.
+
+The draft's `P521` sends the x coordinate alone in the same 66 bytes and
+uses it alone as the DH output (RFC 6090). An x-only key is the packed form
+with the parity bit clear, so the two encodings have the same size. Keeping
+the parity makes the secret depend on the whole point: a key negated in
+transit gives a different secret. The two are not interoperable, which is
+why these suites carry the name `P521packed`.
+
+| Hybrid | Public key | Ciphertext | Shared secret |
+|---|---:|---:|---:|
+| `MLKEM768+P521packed` | 1,184 + 66 = 1,250 | 1,088 + 66 = 1,154 | 32 + 66 = 98 |
+| `MLKEM1024+P521packed` | 1,568 + 66 = 1,634 | 1,568 + 66 = 1,634 | 32 + 66 = 98 |
 
 **Open.** No suite is assigned and no version byte is reserved. The
 reference implementation takes the version and the KEM as parameters, and
@@ -452,6 +498,8 @@ functions the handshake uses:
 | DHKEM-secp384k1+ML-KEM-1024 | 1,616 | 1,616 | 3,249 | 1,633 | 1,649 | 1,649 | 8,180 |
 | DHKEM-P521+ML-KEM-768 | 1,251 | 1,155 | 2,423 | 1,172 | 1,284 | 1,188 | 6,067 |
 | DHKEM-P521+ML-KEM-1024 | 1,635 | 1,635 | 3,287 | 1,652 | 1,668 | 1,668 | 8,275 |
+| ML-KEM-768+P521packed | 1,250 | 1,154 | 2,421 | 1,171 | 1,283 | 1,187 | 6,062 |
+| ML-KEM-1024+P521packed | 1,634 | 1,634 | 3,285 | 1,651 | 1,667 | 1,667 | 8,270 |
 
 In total the four acts are `4 + 3C + 2P + 96` bytes. The DHKEM-only rows are
 classical and are listed for comparison; they give no protection against a
@@ -590,7 +638,8 @@ decision recorded in [ADR-001](../adr/001-pqxk-four-acts.md), and the first in
 ## Test vectors
 
 `testdata/vectors.json` holds one complete handshake for each of ML-KEM-768,
-DHKEM-secp384k1+ML-KEM-768 and DHKEM-P521+ML-KEM-768. Each lists the KEM,
+DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768 and
+ML-KEM-768+P521packed. Each lists the KEM,
 the version, the protocol name, the seeds the static keys are derived from,
 the static public keys, the seeds that SHAKE-256 expands into each side's
 randomness (the initiator draws its ephemeral key seed and then the
@@ -601,10 +650,14 @@ first message, then the initiator's messages 0, 1, 500, 501, 1000 and 1001
 of 1002 copies of `hello`, which cross both key rotations. The transport
 layer also reproduces BOLT #8's own message encryption vectors.
 
-`testdata/noise-mlkem-draft.json` holds two of the Noise ML-KEM draft's own
-X1Kmlkem vectors, for ML-KEM-768 and ML-KEM-1024 alone. They use BLAKE2s,
-another prologue and non-empty payloads, and one uses AES-GCM, so they are not
-handshakes of this protocol. The reference implementation's tests reproduce
+`testdata/noise-mlkem-draft.json` holds four of the Noise ML-KEM draft's own
+X1Kmlkem vectors: ML-KEM-768 and ML-KEM-1024 alone, `MLKEM768+P521` and
+`MLKEM1024+P521`. They use BLAKE2s or SHA-256, another prologue and
+non-empty payloads, three use AES-GCM, and the two hybrids use the draft's
+x-only P-521, so they are not handshakes of this protocol. The hybrid
+vectors are reproduced with the reference implementation's `hybrid`
+construction over a test-only x-only P-521, which checks the order of the
+halves and the concatenation of the secrets. The reference implementation's tests reproduce
 them with a separate implementation of the pattern, and check that the
 separate implementation and this one agree when given this protocol's
 parameters.
@@ -629,3 +682,9 @@ implementation's `kem.Scheme` exposes.
    https://github.com/noiseprotocol/noise_update/blob/main/NoiseMLKEM.md.
    Read at the commit named in
    [docs/raw/2026-12-21-noise-mlkem-draft.md](../raw/2026-12-21-noise-mlkem-draft.md).
+6. NIST. Digital Signature Standard (DSS), FIPS 186-5, Section 6, and
+   Recommendations for Discrete Logarithm-Based Cryptography, SP 800-186:
+   the curve P-521.
+7. libp521, https://github.com/Roasbeef/libp521. The packed encoding is
+   `PublicKey.SerializePacked`, and the shared secret is
+   `PrivateKey.ECDH`, added at commit 88cba29.

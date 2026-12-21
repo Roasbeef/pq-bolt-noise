@@ -2,7 +2,7 @@
 title: Act sizes
 type: concept
 updated: 2026-12-21
-sources: [README.md, docs/spec/pq-transport.md, docs/design.md, cmd/actsize/main.go, params.go]
+sources: [docs/adr/003-draft-hybrids-packed-p521.md, hybrid/hybrid.go, README.md, docs/spec/pq-transport.md, docs/design.md, cmd/actsize/main.go, params.go]
 ---
 
 # Act sizes
@@ -25,6 +25,7 @@ the same `Params` methods the handshake uses (selected rows).
 | Kaiburr-1792 | 2,720 | 3,072 | 5,809 | 3,089 | 2,753 | 3,105 | 14,756 |
 | DHKEM-secp384k1+ML-KEM-768 | 1,232 | 1,136 | 2,385 | 1,153 | 1,265 | 1,169 | 5,972 |
 | DHKEM-P521+ML-KEM-768 | 1,251 | 1,155 | 2,423 | 1,172 | 1,284 | 1,188 | 6,067 |
+| ML-KEM-768+P521packed | 1,250 | 1,154 | 2,421 | 1,171 | 1,283 | 1,187 | 6,062 |
 
 The README and the spec have more rows. A handshake happens once per
 connection, so even the largest total is small next to one onion packet; that

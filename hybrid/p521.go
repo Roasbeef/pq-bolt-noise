@@ -34,7 +34,7 @@ func (p521DH) SecretKeySize() int {
 
 // KeyPair keeps the low 521 bits of seed, as libp521's NewPrivateKey does,
 // and fails if the result is zero or not below the group order. For a
-// uniform seed that happens with probability below 2^-259. The public key
+// uniform seed that happens with probability below 2^-262. The public key
 // is the packed point.
 func (p521DH) KeyPair(seed []byte) ([]byte, []byte, error) {
 	if len(seed) != p521.PrivKeyBytesLen {
