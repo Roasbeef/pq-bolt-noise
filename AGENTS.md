@@ -1,9 +1,9 @@
 # Agent guide for pq-bolt-noise
 
 pq-bolt-noise is the BOLT 8 transport handshake with its three
-Diffie-Hellman steps replaced by KEM operations: the pqXK pattern of Post
-Quantum Noise in four acts, written against pq-sphinx's `kem.Scheme` so that
-the KEM can be swapped. This file is the schema for the documentation and
+Diffie-Hellman steps replaced by KEM operations: the X1Kmlkem pattern of the
+Noise ML-KEM draft (pqXK in Post Quantum Noise) in four acts, written against
+pq-sphinx's `kem.Scheme` so that the KEM can be swapped. This file is the schema for the documentation and
 the rules for the code. Read it before changing either. It follows the
 conventions of the sibling repository pq-sphinx, including its wiki.
 

@@ -1,7 +1,8 @@
 // Package pqnoise is the BOLT 8 transport handshake with its three
-// Diffie-Hellman steps replaced by KEM operations: the pqXK pattern of Post
-// Quantum Noise, framed as four acts in the style of BOLT 8, followed by
-// BOLT 8's transport encryption unchanged.
+// Diffie-Hellman steps replaced by KEM operations: the X1Kmlkem pattern of
+// the Noise ML-KEM draft, framed as four acts in the style of BOLT 8,
+// followed by BOLT 8's transport encryption unchanged. Post Quantum Noise
+// calls the same pattern pqXK, with the two tokens of act one swapped.
 //
 // The package is written against kem.Scheme from pq-sphinx and never names
 // a scheme or branches on which one is in use. The only scheme properties
@@ -18,6 +19,7 @@ package pqnoise
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/roasbeef/pq-sphinx/kem"
 )
@@ -54,11 +56,18 @@ func NewParams(version byte, scheme kem.Scheme) (*Params, error) {
 }
 
 // ProtocolName returns the Noise protocol name for a KEM, such as
-// "Noise_pqXK_ML-KEM-768_ChaChaPoly_SHA256". The KEM section is the
-// scheme's Name, so two schemes never share a protocol name, and a peer
-// that uses a different scheme fails the first tag.
+// "Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256". The KEM section is the
+// scheme's Name without its hyphens, which gives ML-KEM the names the Noise
+// ML-KEM draft uses. No two schemes share a protocol name, so a peer that
+// uses a different scheme fails the first tag.
+//
+// The draft defines the pattern for ML-KEM-768 and ML-KEM-1024 only, alone or
+// followed by a Diffie-Hellman function. A name this function gives any other
+// scheme, including pq-sphinx's hybrids, is this package's own.
 func ProtocolName(scheme kem.Scheme) string {
-	return "Noise_pqXK_" + scheme.Name() + "_ChaChaPoly_SHA256"
+	kemName := strings.ReplaceAll(scheme.Name(), "-", "")
+
+	return "Noise_X1Kmlkem_" + kemName + "_ChaChaPoly_SHA256"
 }
 
 // Version returns the version byte.
@@ -71,12 +80,13 @@ func (p *Params) Scheme() kem.Scheme {
 	return p.scheme
 }
 
-// ActOneSize is the length of act one: the version, the ciphertext to the
-// responder's static key, the initiator's ephemeral public key, and a tag.
+// ActOneSize is the length of act one: the version, the initiator's
+// ephemeral public key, the ciphertext to the responder's static key, and a
+// tag.
 //
-//	1 + C + P + 16
+//	1 + P + C + 16
 func (p *Params) ActOneSize() int {
-	return 1 + p.scheme.CiphertextSize() + p.scheme.PublicKeySize() +
+	return 1 + p.scheme.PublicKeySize() + p.scheme.CiphertextSize() +
 		macSize
 }
 

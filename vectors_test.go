@@ -69,8 +69,8 @@ type vector struct {
 	ResponderStatic string `json:"responder_static"`
 
 	// InitiatorRandom is absorbed by SHAKE-256 to give the initiator's
-	// randomness: the encapsulation seed of act one, then the key seed of
-	// its ephemeral key.
+	// randomness: the key seed of its ephemeral key, then the
+	// encapsulation seed of act one.
 	InitiatorRandom string `json:"initiator_random"`
 
 	// ResponderRandom is absorbed by SHAKE-256 to give the responder's
