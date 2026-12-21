@@ -6,6 +6,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/roasbeef/pq-bolt-noise/hybrid"
 	"github.com/roasbeef/pq-sphinx/kem"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
@@ -83,9 +84,11 @@ func TestDeterministic(t *testing.T) {
 }
 
 // flipSchemes are the schemes the bit flip property runs on: implicit
-// rejection, explicit rejection, and a hybrid of the two.
+// rejection, explicit rejection, a pq-sphinx hybrid of the two, and a draft
+// hybrid, whose packed P-521 half rejects a flip into its spare bits
+// explicitly.
 var flipSchemes = []KEM{
-	mlkem768, dhkemSecp256k1, secp256k1MLKEM768,
+	mlkem768, dhkemSecp256k1, secp256k1MLKEM768, hybrid.MLKEM768P521,
 }
 
 // checkFlip replays the handshake up to act n, flips one bit of it, and

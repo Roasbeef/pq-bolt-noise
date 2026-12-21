@@ -201,14 +201,35 @@ func TestRejectsLengths(t *testing.T) {
 	sk := keyPair(t, h, "lengths")
 	pk := sk.Public()
 
-	_, err := h.DeriveKeyPair(make([]byte, h.KeySeedSize()-1))
-	require.ErrorIs(t, err, kem.ErrSeed)
-	_, err = h.ParsePublicKey(pk.Bytes()[1:])
-	require.ErrorIs(t, err, kem.ErrPublicKey)
-	_, _, err = h.Encapsulate(pk, make([]byte, h.EncapSeedSize()+1))
-	require.ErrorIs(t, err, kem.ErrSeed)
-	_, err = h.Decapsulate(sk, make([]byte, h.CiphertextSize()-1))
-	require.ErrorIs(t, err, kem.ErrCiphertext)
+	// Inputs shorter than the ML-KEM half: without the length checks the
+	// split would panic. Off-by-one lengths are caught as well, by the DH
+	// half if not first.
+	for _, n := range []int{0, h.KeySeedSize() - 1} {
+		_, err := h.DeriveKeyPair(make([]byte, n))
+		require.ErrorIs(t, err, kem.ErrSeed)
+	}
+	for _, n := range []int{0, h.PublicKeySize() - 1} {
+		_, err := h.ParsePublicKey(pk.Bytes()[:n])
+		require.ErrorIs(t, err, kem.ErrPublicKey)
+	}
+	for _, n := range []int{0, h.EncapSeedSize() + 1} {
+		_, _, err := h.Encapsulate(pk, make([]byte, n))
+		require.ErrorIs(t, err, kem.ErrSeed)
+	}
+	for _, n := range []int{0, h.CiphertextSize() - 1} {
+		_, err := h.Decapsulate(sk, make([]byte, n))
+		require.ErrorIs(t, err, kem.ErrCiphertext)
+	}
+
+	// A key of another instance with the same halves is refused, which
+	// only the instance check catches.
+	twin := New(kem.MLKEM768, P521)
+	twinKey, err := twin.DeriveKeyPair(seed("lengths", twin.KeySeedSize()))
+	require.NoError(t, err)
+	_, _, err = h.Encapsulate(twinKey.Public(), seed("enc", h.EncapSeedSize()))
+	require.ErrorIs(t, err, kem.ErrKeyType)
+	_, err = h.Decapsulate(twinKey, make([]byte, h.CiphertextSize()))
+	require.ErrorIs(t, err, kem.ErrKeyType)
 
 	// A key of the other hybrid, or of a plain ML-KEM, is refused.
 	other := keyPair(t, MLKEM1024P521, "lengths")
@@ -250,6 +271,8 @@ func TestRejectsBadScalars(t *testing.T) {
 	require.Equal(t, a, b)
 
 	_, _, err = P521.KeyPair(one[1:])
+	require.Error(t, err)
+	_, _, err = P521.KeyPair(nil)
 	require.Error(t, err)
 
 	// The hybrid's key derivation fails on a bad P-521 seed too.

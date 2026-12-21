@@ -420,10 +420,16 @@ func TestProtocolName(t *testing.T) {
 // package itself uses hybrid.P521, which keeps the parity.
 type xOnlyP521 struct{}
 
-func (xOnlyP521) Name() string       { return "P521" }
+// Name is the draft's name for the function.
+func (xOnlyP521) Name() string { return "P521" }
+
+// PublicKeySize is the size of an x coordinate.
 func (xOnlyP521) PublicKeySize() int { return p521.PubKeyBytesLenPacked }
+
+// SecretKeySize is the size of a scalar.
 func (xOnlyP521) SecretKeySize() int { return p521.PrivKeyBytesLen }
 
+// KeyPair derives the key pair as hybrid.P521 does and drops the parity.
 func (xOnlyP521) KeyPair(seed []byte) ([]byte, []byte, error) {
 	secret, pub, err := hybrid.P521.KeyPair(seed)
 	if err != nil {
@@ -434,10 +440,12 @@ func (xOnlyP521) KeyPair(seed []byte) ([]byte, []byte, error) {
 	return secret, pub, nil
 }
 
+// ValidPublicKey accepts an x coordinate with a point on the curve.
 func (xOnlyP521) ValidPublicKey(pub []byte) bool {
 	return pub[0] < 2 && hybrid.P521.ValidPublicKey(pub)
 }
 
+// DH returns the x coordinate of the shared point.
 func (xOnlyP521) DH(secret, pub []byte) ([]byte, error) {
 	if pub[0] > 1 {
 		return nil, kem.ErrPublicKey

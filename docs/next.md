@@ -52,7 +52,7 @@ with no `replace` directive.
 | Claim | How it is known |
 |---|---|
 | The handshake is the Noise ML-KEM draft's X1Kmlkem | `draft_test.go`, 2026-12-21: a second implementation reproduces four of the draft's vectors and agrees with the package for all 16 schemes. The two ML-KEM+P-521 vectors run through the `hybrid` package with a test-only x-only P-521, which checks the layout of the halves; the packed parity bit itself is the repository's own. |
-| The draft hybrids | `hybrid/hybrid_test.go` and `kem_test.go`, 2026-12-21: layout, names, parity, every rejection with a test, 94.5% of the package's statements. `make check` and `make fuzz` exit 0. |
+| The draft hybrids | `hybrid/hybrid_test.go` and `kem_test.go`, 2026-12-21: layout, names, parity, every rejection with a test, 93.9% of the package's statements. `make check` and `make fuzz` exit 0. |
 | The design draft's pattern is pqXK as the paper gives it | Read in Figure 2 of the author's copy of eprint 2022/539, dated May 19, 2022. The eprint PDF itself was behind a Cloudflare challenge and was not read. |
 | `make check` passes | Run on 2026-12-09 on the `docs-pass` branch: gofmt, vet, race tests, coverage, doc check; exit 0. Also run on 2026-12-07 and at the 2026-12-08 merge. |
 | Coverage 99.7% of statements | `go test -cover`, rerun on 2026-12-09 with the same figure. The one uncovered branch is a non-ciphertext error from `Decapsulate`, which no implemented scheme returns for a key of its own type. |

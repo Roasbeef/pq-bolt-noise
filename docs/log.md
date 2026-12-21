@@ -190,3 +190,15 @@ as ML-KEM plus an abstract DH whose secret key the adversary holds, with
 `make easycrypt` (13.4 s), all exit 0. ProVerif was not rerun: its model
 keeps one abstract KEM and did not change.
 
+## [2026-12-21] change | Review fixes for the draft hybrids
+
+Two read-only reviews of pull request #21 found no wrong bytes and no
+accepted bad input. Fixed from them: the README's usage line, which no longer
+compiled; the spec's KEM requirements, which said every KEM must be IND-CCA
+while its own hybrids are not, now put that requirement on the ML-KEM half;
+the spec's and README's summaries of the EasyCrypt result; a stale
+`kem.Scheme.Name`. Six rejection checks in `hybrid` had tests that still
+passed with the check removed; the tests now use empty inputs and a key from
+a twin instance, and a mutation run killed all seven removals. The draft
+hybrid joined the bit flip schemes. `hybrid` coverage is 93.9%.
+

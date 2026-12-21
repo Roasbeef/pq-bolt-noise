@@ -67,7 +67,9 @@ type KEM struct {
 	dh    DH
 }
 
-// New returns the hybrid of mlkem and dh.
+// New returns the hybrid of mlkem and dh. Keys belong to the instance that
+// made them: another instance refuses them with kem.ErrKeyType, even one
+// built from the same halves.
 func New(mlkem kem.Scheme, dh DH) *KEM {
 	return &KEM{mlkem: mlkem, dh: dh}
 }
@@ -126,11 +128,9 @@ func (h *KEM) EncapSeedSize() int {
 
 // newPublicKey joins two validated public keys.
 func (h *KEM) newPublicKey(mlkem kem.PublicKey, dh []byte) *publicKey {
-	raw := make([]byte, 0, h.PublicKeySize())
-	raw = append(raw, mlkem.Bytes()...)
-	raw = append(raw, dh...)
-
-	return &publicKey{scheme: h, mlkem: mlkem, dh: dh, raw: raw}
+	return &publicKey{
+		scheme: h, mlkem: mlkem, dh: dh, raw: concat(mlkem.Bytes(), dh),
+	}
 }
 
 // DeriveKeyPair derives each half's key pair from its share of seed.
@@ -198,20 +198,14 @@ func (h *KEM) Encapsulate(pk kem.PublicKey, seed []byte) ([]byte, []byte,
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", kem.ErrSeed, err)
 	}
+	// The public key was validated when it was built and the secret by
+	// KeyPair, so this fails only on a DH that breaks its own contract.
 	ss2, err := h.dh.DH(secret, hpk.dh)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", kem.ErrPublicKey, err)
 	}
 
-	ct := make([]byte, 0, h.CiphertextSize())
-	ct = append(ct, ct1...)
-	ct = append(ct, ephemeral...)
-
-	ss := make([]byte, 0, len(ss1)+len(ss2))
-	ss = append(ss, ss1[:]...)
-	ss = append(ss, ss2...)
-
-	return ct, ss, nil
+	return concat(ct1, ephemeral), concat(ss1[:], ss2), nil
 }
 
 // Decapsulate decapsulates the ML-KEM half and runs Diffie-Hellman against
@@ -236,9 +230,13 @@ func (h *KEM) Decapsulate(sk kem.PrivateKey, ct []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %w", kem.ErrCiphertext, err)
 	}
 
-	ss := make([]byte, 0, len(ss1)+len(ss2))
-	ss = append(ss, ss1[:]...)
-	ss = append(ss, ss2...)
+	return concat(ss1[:], ss2), nil
+}
 
-	return ss, nil
+// concat returns a followed by b in a new slice.
+func concat(a, b []byte) []byte {
+	out := make([]byte, 0, len(a)+len(b))
+	out = append(out, a...)
+
+	return append(out, b...)
 }

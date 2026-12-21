@@ -101,7 +101,11 @@ A suite's KEM is three algorithms.
 A KEM used with this protocol:
 
 - MUST be IND-CCA secure. The static keys answer `Decaps` on ciphertexts
-  chosen by anyone who can open a connection. Post Quantum Noise's theorems
+  chosen by anyone who can open a connection. A hybrid of
+  [Hybrid KEMs](#hybrid-kems) is not IND-CCA as a whole, since its secret is
+  a concatenation; for it the requirement is on the ML-KEM half, and
+  [Security considerations](#security-considerations) says why that is enough
+  for the keys. Post Quantum Noise's theorems
   use IND-CCA for the static KEMs and IND-CCA with a single decapsulation
   query (IND-1CCA) for the ephemeral KEM [1, Section 4.2]. This protocol
   uses one KEM for both, so IND-CCA covers both.
@@ -138,7 +142,7 @@ The protocol name of a suite is
     protocolName = "Noise_X1Kmlkem_" || kem_name || "_ChaChaPoly_SHA256"
 
 where `kem_name` is the KEM's name as the reference implementation's
-`kem.Scheme.Name` returns it, with every `-` removed, for example
+`KEM.Name` returns it, with every `-` removed, for example
 `Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256` or
 `Noise_X1Kmlkem_MLKEM768+P521packed_ChaChaPoly_SHA256`. The KEM name is
 part of the protocol name so that two suites never derive the same keys. No
@@ -561,8 +565,9 @@ the transport nonce and rekey schedule hold; it states no security
 property. An EasyCrypt proof
 ([docs/formal/easycrypt](../formal/easycrypt/README.md)) shows, for
 classical adversaries and one session on each side, that the initiator's
-transport keys cannot be told from random while the responder's static key
-is secret, under the KEM's IND-CCA security and two assumptions on HKDF; it
+transport keys cannot be told from random while the responder's static
+ML-KEM key is secret, under ML-KEM's IND-CCA security and two assumptions on
+HKDF, with the responder's Diffie-Hellman key given to the adversary; it
 says nothing about authentication, forward secrecy or the responder's keys,
 and its own page lists which suites it applies to. A joint ProVerif model
 ([docs/formal/proverif/shared-key](../formal/proverif/shared-key/README.md))
