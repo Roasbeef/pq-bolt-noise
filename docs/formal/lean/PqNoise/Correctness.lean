@@ -32,25 +32,25 @@ variable (S : Suite)
 
 /-- Act one is accepted and both ends agree after it. -/
 theorem act1_ok (i0 : State S .initiator .start) (r0 : State S .responder .start)
-    (hs : i0.sym = r0.sym) (hk : i0.rs = r0.s.pk) {e1 eK a : Bytes}
-    {i1 : State S .initiator .act1} (hg : genAct1 S i0 e1 eK = some (a, i1))
+    (hs : i0.sym = r0.sym) (hk : i0.rs = r0.s.pk) {eK e1 a : Bytes}
+    {i1 : State S .initiator .act1} (hg : genAct1 S i0 eK e1 = some (a, i1))
     (rt : S.K.RoundTrips r0.s.pk r0.s.sk e1) :
     ∃ r1 : State S .responder .act1, recvAct1 S r0 a = some r1 ∧ r1.sym = i1.sym ∧
       r1.s = r0.s ∧ S.K.keygen eK = some (r1.re, i1.e) ∧ i1.s = i0.s ∧ i1.rs = i0.rs := by
   simp only [genAct1] at hg
   split at hg
   · contradiction
-  · rename_i ct ss he
+  · rename_i epk esk hkg
     split at hg
     · contradiction
-    · rename_i epk esk hkg
+    · rename_i ct ss he
       simp only [Option.some.injEq, Prod.mk.injEq] at hg
       obtain ⟨rfl, rfl⟩ := hg
       have hd : S.K.decaps r0.s.sk ct = some ss := rt ct ss (hk ▸ he)
-      have hl : HasLengths [ct, S.K.pkBytes epk,
-          ((((i0.sym.mixHash S.H ct).mixKey S.H ss).mixHash S.H
-            (S.K.pkBytes epk)).encryptAndHash S.A.toAeadOps S.H []).1] (lens1 S) := by
-        refine ⟨S.K.encaps_ct _ _ _ _ he, S.K.pkBytes_length _, ?_, trivial⟩
+      have hl : HasLengths [S.K.pkBytes epk, ct,
+          ((((i0.sym.mixHash S.H (S.K.pkBytes epk)).mixHash S.H ct).mixKey S.H
+            ss).encryptAndHash S.A.toAeadOps S.H []).1] (lens1 S) := by
+        refine ⟨S.K.pkBytes_length _, S.K.encaps_ct _ _ _ _ he, ?_, trivial⟩
         rw [Sym.encrypt_length]; rfl
       refine ⟨⟨_, r0.s, epk⟩, ?_, rfl, rfl, hkg, rfl, rfl⟩
       simp only [recvAct1, parseAct_build _ _ _ hl, hd, ← hs, Sym.decrypt_encrypt,
@@ -138,7 +138,7 @@ theorem handshake_agrees (si sr : KeyPair S.K) (σ : Seeds)
   obtain ⟨⟨ct2, ss2⟩, he2⟩ := h2
   obtain ⟨⟨ct4, ss4⟩, he4⟩ := h4
   -- Act one.
-  have g1 : ∃ a1 i1, genAct1 S (initiator S si sr.pk) σ.e1 σ.eKey = some (a1, i1) := by
+  have g1 : ∃ a1 i1, genAct1 S (initiator S si sr.pk) σ.eKey σ.e1 = some (a1, i1) := by
     simp only [genAct1, initiator, he1, hE]
     exact ⟨_, _, rfl⟩
   obtain ⟨a1, i1, g1⟩ := g1

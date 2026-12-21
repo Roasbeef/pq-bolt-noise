@@ -1,5 +1,5 @@
 (* One static KEM key per node, used both as the node's static key in the
-   pqXK handshake and as its pq-sphinx hop key, with both protocols running
+   X1Kmlkem handshake and as its pq-sphinx hop key, with both protocols running
    in parallel and an unbounded number of sessions of each. The nodes and
    routes are in nodes.pvl. Run it through run.sh, which supplies the
    libraries.

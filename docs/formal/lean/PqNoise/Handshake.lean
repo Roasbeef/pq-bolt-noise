@@ -81,8 +81,8 @@ structure KeyPair (K : KEM) where
   /-- The secret key. -/
   sk : K.SecretKey
 
-/-- The field lengths of act one after the version byte: `ct`, `e`, tag. -/
-def lens1 : List Nat := [S.K.ctSize, S.K.pkSize, macSize]
+/-- The field lengths of act one after the version byte: `e`, `ct`, tag. -/
+def lens1 : List Nat := [S.K.pkSize, S.K.ctSize, macSize]
 /-- Act two: `ct`, tag. -/
 def lens2 : List Nat := [S.K.ctSize, macSize]
 /-- Act three: the encrypted static key, tag. -/
@@ -211,29 +211,29 @@ def initiator (s : KeyPair S.K) (rs : S.K.PublicKey) : State S .initiator .start
 def responder (s : KeyPair S.K) : State S .responder .start :=
   { sym := startSym S (S.K.pkBytes s.pk), s := s }
 
-/-- `GenActOne`: `-> skem, e`. -/
-def genAct1 (st : State S .initiator .start) (encSeed eSeed : Bytes) :
+/-- `GenActOne`: `-> e, skem`. -/
+def genAct1 (st : State S .initiator .start) (eSeed encSeed : Bytes) :
     Option (Bytes × State S .initiator .act1) :=
-  match S.K.encaps st.rs encSeed with
+  match S.K.keygen eSeed with
   | none => none
-  | some (ct, ss) =>
-    match S.K.keygen eSeed with
+  | some (epk, esk) =>
+    match S.K.encaps st.rs encSeed with
     | none => none
-    | some (epk, esk) =>
-      let sym := ((st.sym.mixHash S.H ct).mixKey S.H ss).mixHash S.H (S.K.pkBytes epk)
+    | some (ct, ss) =>
+      let sym := ((st.sym.mixHash S.H (S.K.pkBytes epk)).mixHash S.H ct).mixKey S.H ss
       let r := sym.encryptAndHash S.A.toAeadOps S.H []
-      some (buildAct S.version [ct, S.K.pkBytes epk, r.1],
+      some (buildAct S.version [S.K.pkBytes epk, ct, r.1],
         { sym := r.2, s := st.s, rs := st.rs, e := esk })
 
 /-- `RecvActOne`. -/
 def recvAct1 (st : State S .responder .start) (act : Bytes) :
     Option (State S .responder .act1) :=
   match parseAct S.version (lens1 S) act with
-  | some [ct, e, c] =>
+  | some [e, ct, c] =>
     match S.K.decaps st.s.sk ct with
     | none => none
     | some ss =>
-      match (((st.sym.mixHash S.H ct).mixKey S.H ss).mixHash S.H e).decryptAndHash
+      match (((st.sym.mixHash S.H e).mixHash S.H ct).mixKey S.H ss).decryptAndHash
           S.A.toAeadOps S.H c with
       | none => none
       | some (_, sym) =>
@@ -316,8 +316,8 @@ def recvAct4 (st : State S .initiator .act3) (act : Bytes) :
           some { tr := { send := ks.1, recv := ks.2, h := sym.h }, rs := st.rs }
   | _ => none
 
-/-- The seeds an honest run draws: the initiator's encapsulation seed for act
-one and its ephemeral key seed, and the responder's encapsulation seeds for
+/-- The seeds an honest run draws: the initiator's ephemeral key seed and its
+encapsulation seed for act one, and the responder's encapsulation seeds for
 acts two and four. -/
 structure Seeds where
   /-- The encapsulation seed of act one. -/
@@ -333,7 +333,7 @@ structure Seeds where
 It returns the two final states and the four acts. -/
 def handshake (si sr : KeyPair S.K) (σ : Seeds) :
     Option (State S .initiator .done × State S .responder .done × List Bytes) := do
-  let (a1, i1) ← genAct1 S (initiator S si sr.pk) σ.e1 σ.eKey
+  let (a1, i1) ← genAct1 S (initiator S si sr.pk) σ.eKey σ.e1
   let r1 ← recvAct1 S (responder S sr) a1
   let (a2, r2) ← genAct2 S r1 σ.e2
   let i2 ← recvAct2 S i1 a2

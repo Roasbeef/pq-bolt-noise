@@ -59,39 +59,39 @@ theorem accepts_of_decrypt {A : AeadOps} {H : HashOps} {s s' : Sym} {c pt : Byte
 /-! ## Act one -/
 
 /-- The symmetric state under which the responder opens act one's tag. -/
-def sym1 (st : State S .responder .start) (ct e ss : Bytes) : Sym :=
-  ((st.sym.mixHash S.H ct).mixKey S.H ss).mixHash S.H e
+def sym1 (st : State S .responder .start) (e ct ss : Bytes) : Sym :=
+  ((st.sym.mixHash S.H e).mixHash S.H ct).mixKey S.H ss
 
 /-- A hash input the responder computes from act `a'` collides with the
 corresponding one from `a`. -/
 def Collision1 (st : State S .responder .start) (a a' : Bytes) : Prop :=
-  ∃ ct e c ct' e' c', parseAct S.version (lens1 S) a = some [ct, e, c] ∧
-    parseAct S.version (lens1 S) a' = some [ct', e', c'] ∧
-    (Collides S.H (st.sym.h ++ ct) (st.sym.h ++ ct') ∨
-      Collides S.H (S.H.hash (st.sym.h ++ ct) ++ e) (S.H.hash (st.sym.h ++ ct') ++ e'))
+  ∃ e ct c e' ct' c', parseAct S.version (lens1 S) a = some [e, ct, c] ∧
+    parseAct S.version (lens1 S) a' = some [e', ct', c'] ∧
+    (Collides S.H (st.sym.h ++ e) (st.sym.h ++ e') ∨
+      Collides S.H (S.H.hash (st.sym.h ++ e) ++ ct) (S.H.hash (st.sym.h ++ e') ++ ct'))
 
 /-- The responder's AEAD accepted act `a'`'s tag at a query other than the
 one for `a`. -/
 def Forgery1 (st : State S .responder .start) (a a' : Bytes) : Prop :=
-  ∃ ct e c ct' e' c' ss ss', parseAct S.version (lens1 S) a = some [ct, e, c] ∧
-    parseAct S.version (lens1 S) a' = some [ct', e', c'] ∧
+  ∃ e ct c e' ct' c' ss ss', parseAct S.version (lens1 S) a = some [e, ct, c] ∧
+    parseAct S.version (lens1 S) a' = some [e', ct', c'] ∧
     S.K.decaps st.s.sk ct = some ss ∧ S.K.decaps st.s.sk ct' = some ss' ∧
-    Forged S.A.toAeadOps ((sym1 S st ct e ss).query c) ((sym1 S st ct' e' ss').query c')
+    Forged S.A.toAeadOps ((sym1 S st e ct ss).query c) ((sym1 S st e' ct' ss').query c')
 
 theorem recvAct1_inv {st : State S .responder .start} {a : Bytes}
     {st' : State S .responder .act1} (h : recvAct1 S st a = some st') :
-    ∃ ct e c ss, parseAct S.version (lens1 S) a = some [ct, e, c] ∧
-      S.K.decaps st.s.sk ct = some ss ∧ Accepts S.A.toAeadOps ((sym1 S st ct e ss).query c) := by
+    ∃ e ct c ss, parseAct S.version (lens1 S) a = some [e, ct, c] ∧
+      S.K.decaps st.s.sk ct = some ss ∧ Accepts S.A.toAeadOps ((sym1 S st e ct ss).query c) := by
   simp only [recvAct1] at h
   split at h
-  · rename_i ct e c hp
+  · rename_i e ct c hp
     split at h
     · contradiction
     · rename_i ss hd
       split at h
       · contradiction
       · rename_i pt sym hdec
-        exact ⟨ct, e, c, ss, hp, hd, accepts_of_decrypt hdec⟩
+        exact ⟨e, ct, c, ss, hp, hd, accepts_of_decrypt hdec⟩
   · contradiction
 
 /-- **Act one.** If the responder accepts two different acts from the same
@@ -100,23 +100,23 @@ theorem recvAct1_altered {st : State S .responder .start} {a a' : Bytes}
     {s1 s1' : State S .responder .act1} (h : recvAct1 S st a = some s1)
     (h' : recvAct1 S st a' = some s1') (hne : a' ≠ a) :
     Collision1 S st a a' ∨ Forgery1 S st a a' := by
-  obtain ⟨ct, e, c, ss, hp, hd, hq⟩ := recvAct1_inv S h
-  obtain ⟨ct', e', c', ss', hp', hd', hq'⟩ := recvAct1_inv S h'
-  by_cases hqq : (sym1 S st ct e ss).query c = (sym1 S st ct' e' ss').query c'
+  obtain ⟨e, ct, c, ss, hp, hd, hq⟩ := recvAct1_inv S h
+  obtain ⟨e', ct', c', ss', hp', hd', hq'⟩ := recvAct1_inv S h'
+  by_cases hqq : (sym1 S st e ct ss).query c = (sym1 S st e' ct' ss').query c'
   · simp only [Sym.query, sym1, Sym.mixHash, Sym.mixKey, Prod.mk.injEq] at hqq
     obtain ⟨-, -, had, rfl⟩ := hqq
     have hl := (build_of_parseAct hp).2
     have hl' := (build_of_parseAct hp').2
-    have he : e.length = e'.length := hl.2.1.trans hl'.2.1.symm
-    by_cases hin : S.H.hash (st.sym.h ++ ct) ++ e = S.H.hash (st.sym.h ++ ct') ++ e'
-    · obtain ⟨hh, rfl⟩ := List.append_inj' hin he
-      by_cases hct : ct = ct'
-      · subst hct
+    have hct : ct.length = ct'.length := hl.2.1.trans hl'.2.1.symm
+    by_cases hin : S.H.hash (st.sym.h ++ e) ++ ct = S.H.hash (st.sym.h ++ e') ++ ct'
+    · obtain ⟨hh, rfl⟩ := List.append_inj' hin hct
+      by_cases he : e = e'
+      · subst he
         exact absurd ((build_of_parseAct hp').1.trans (build_of_parseAct hp).1.symm) hne
-      · exact Or.inl ⟨ct, e, c, ct', e, c, hp, hp', Or.inl
-          ⟨fun hx => hct (List.append_cancel_left hx), hh⟩⟩
-    · exact Or.inl ⟨ct, e, c, ct', e', c, hp, hp', Or.inr ⟨hin, had⟩⟩
-  · exact Or.inr ⟨ct, e, c, ct', e', c', ss, ss', hp, hp', hd, hd', hq, hq', hqq⟩
+      · exact Or.inl ⟨e, ct, c, e', ct, c, hp, hp', Or.inl
+          ⟨fun hx => he (List.append_cancel_left hx), hh⟩⟩
+    · exact Or.inl ⟨e, ct, c, e', ct', c, hp, hp', Or.inr ⟨hin, had⟩⟩
+  · exact Or.inr ⟨e, ct, c, e', ct', c', ss, ss', hp, hp', hd, hd', hq, hq', hqq⟩
 
 /-! ## Act two -/
 

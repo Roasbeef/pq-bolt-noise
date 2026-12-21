@@ -1,4 +1,4 @@
-(* pqXK with the BOLT 8 framing: one honest responder, one honest
+(* X1Kmlkem with the BOLT 8 framing: one honest responder, one honest
    initiator, and an adversary who controls the network, can run either
    role with keys of its own, and chooses which responder key the honest
    initiator connects to. After the sessions, in phase 1, both static keys

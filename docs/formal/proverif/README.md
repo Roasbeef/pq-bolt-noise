@@ -1,4 +1,4 @@
-# ProVerif model of pqXK
+# ProVerif model of X1Kmlkem
 
 A symbolic (Dolev-Yao) model of the handshake in
 [the spec](../../spec/pq-transport.md), with the BOLT 8 framing: version

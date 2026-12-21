@@ -1,4 +1,4 @@
-(* The pqXK handshake of docs/spec/pq-transport.md as a game, and the games
+(* The X1Kmlkem handshake of docs/spec/pq-transport.md as a game, and the games
    its security is reduced to.
 
    This file holds definitions only. Schedule.ec proves the key schedule
@@ -75,7 +75,7 @@ op openct : word -> int -> hstate -> cct_t -> ctxt option.
 
 (* The four acts without their version byte. The version is a constant that
    each reader compares and that is never hashed, so it is left out. *)
-type act1 = ctxt * pkey * tag_t.
+type act1 = pkey * ctxt * tag_t.
 type act2 = ctxt * tag_t.
 type act3 = cpk_t * tag_t.
 type act4 = cct_t * tag_t.
@@ -291,15 +291,15 @@ module HS (M : Mode) : HSOracles = {
     r <- None;
     if (rst = 0) {
       rst <- 3;
-      h <- mixct hR m.`1;
-      oss <- dec skR m.`1;
+      h <- mixpk hR m.`1;
+      oss <- dec skR m.`2;
       if (oss <> None) {
         (ck, tk) <- hkdf ck0 (Some (oget oss));
-        h <- mixpk h m.`2;
+        h <- mixct h m.`2;
         if (open0 tk 0 h m.`3) {
           h <- mixtag h m.`3;
-          if (pk_ok m.`2) {
-            es <$ enc m.`2;
+          if (pk_ok m.`1) {
+            es <$ enc m.`1;
             h <- mixct h es.`2;
             (ck, tk) <- hkdf ck (Some es.`1);
             c2 <- seal0 tk 0 h;
@@ -442,9 +442,9 @@ module KX (M : Mode) (A : Adv) = {
     HS.esk <- kE.`2;
     HS.ct1 <- e1.`2;
     HS.hR <- h0 kR.`1;
-    h <- mixct HS.hR e1.`2;
+    h <- mixpk HS.hR kE.`1;
     (HS.ick, tk) <- hkdf ck0 (Some e1.`1);
-    h <- mixpk h kE.`1;
+    h <- mixct h e1.`2;
     c1 <- seal0 tk 0 h;
     HS.ih <- mixtag h c1;
     HS.ist <- 0;
@@ -454,7 +454,7 @@ module KX (M : Mode) (A : Adv) = {
     HS.rtk <- witness;
     HS.itk <- witness;
     HS.rh <- witness;
-    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (e1.`2, kE.`1, c1), kE.`2);
+    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (kE.`1, e1.`2, c1), kE.`2);
     return b';
   }
 }.

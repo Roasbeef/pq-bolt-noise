@@ -40,9 +40,9 @@ module KXL (M : Mode) (A : AdvL) = {
     HS.esk <- kE.`2;
     HS.ct1 <- e1.`2;
     HS.hR <- h0 kR.`1;
-    h <- mixct HS.hR e1.`2;
+    h <- mixpk HS.hR kE.`1;
     (HS.ick, tk) <- hkdf ck0 (Some e1.`1);
-    h <- mixpk h kE.`1;
+    h <- mixct h e1.`2;
     c1 <- seal0 tk 0 h;
     HS.ih <- mixtag h c1;
     HS.ist <- 0;
@@ -52,7 +52,7 @@ module KXL (M : Mode) (A : AdvL) = {
     HS.rtk <- witness;
     HS.itk <- witness;
     HS.rh <- witness;
-    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (e1.`2, kE.`1, c1), kE.`2, kR.`2);
+    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (kE.`1, e1.`2, c1), kE.`2, kR.`2);
     return b';
   }
 }.
@@ -73,9 +73,9 @@ module Att (O : HSOracles) = {
     var ok : (word * word) option;
     var acc : bool;
 
-    (ck, tk) <- hkdf ck0 (Some (oget (dec skR m1.`1)));
-    h <- mixtag (mixpk (mixct (h0 pkR) m1.`1) m1.`2) m1.`3;
-    e2 <$ enc m1.`2;
+    (ck, tk) <- hkdf ck0 (Some (oget (dec skR m1.`2)));
+    h <- mixtag (mixct (mixpk (h0 pkR) m1.`1) m1.`2) m1.`3;
+    e2 <$ enc m1.`1;
     h <- mixct h e2.`2;
     (ck, tk) <- hkdf ck (Some e2.`1);
     c2 <- seal0 tk 0 h;

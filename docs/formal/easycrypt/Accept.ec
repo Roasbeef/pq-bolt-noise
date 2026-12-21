@@ -62,12 +62,12 @@ proof.
 proc; inline Fwd(HS(RealKey)).run.
 seq 27 0 : (
   HS.ist{1} = 0 /\ HS.rst{1} = 0 /\ HS.key{1} = None /\
-  (HS.pkI{1}, HS.skI{1}) \in kg /\ (m1{1}.`2, HS.esk{1}) \in kg /\
-  dec HS.skR{1} m1{1}.`1 <> None /\
-  HS.ick{1} = (hkdf ck0 (dec HS.skR{1} m1{1}.`1)).`1 /\
-  m1{1}.`3 = seal0 (hkdf ck0 (dec HS.skR{1} m1{1}.`1)).`2 0
-               (mixpk (mixct HS.hR{1} m1{1}.`1) m1{1}.`2) /\
-  HS.ih{1} = mixtag (mixpk (mixct HS.hR{1} m1{1}.`1) m1{1}.`2) m1{1}.`3).
+  (HS.pkI{1}, HS.skI{1}) \in kg /\ (m1{1}.`1, HS.esk{1}) \in kg /\
+  dec HS.skR{1} m1{1}.`2 <> None /\
+  HS.ick{1} = (hkdf ck0 (dec HS.skR{1} m1{1}.`2)).`1 /\
+  m1{1}.`3 = seal0 (hkdf ck0 (dec HS.skR{1} m1{1}.`2)).`2 0
+               (mixct (mixpk HS.hR{1} m1{1}.`1) m1{1}.`2) /\
+  HS.ih{1} = mixtag (mixct (mixpk HS.hR{1} m1{1}.`1) m1{1}.`2) m1{1}.`3).
 + wp; rnd{1}; rnd{1}; rnd{1}; rnd{1}; auto => />.
   rewrite kg_ll /= => -[pkR skR] hR /=.
   rewrite (enc_ll pkR skR hR) /= => -[s1 c1] h1 /= [pkI skI] hI /= [pkE skE] hE /=.

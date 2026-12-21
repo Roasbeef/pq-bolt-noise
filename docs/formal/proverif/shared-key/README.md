@@ -1,7 +1,7 @@
 # One static KEM key for the handshake and the onion
 
 A symbolic (Dolev-Yao) model in which each node has one static KEM key pair
-and uses it both as its static key in this repository's pqXK handshake and
+and uses it both as its static key in this repository's X1Kmlkem handshake and
 as its hop key in pq-sphinx's onion. Both protocols run in parallel with an
 unbounded number of sessions of each. It answers the open question in
 [the handoff](../../../next.md) ("one static KEM key or two") as far as a

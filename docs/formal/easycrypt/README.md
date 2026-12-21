@@ -1,4 +1,4 @@
-# EasyCrypt proof for the pqXK handshake, first step
+# EasyCrypt proof for the X1Kmlkem handshake, first step
 
 This directory holds a computational, game-based proof about the handshake
 of [the spec](../../spec/pq-transport.md), checked by EasyCrypt. It proves
@@ -68,6 +68,7 @@ the spec follows BOLT 8 and the paper's pattern has nothing of the kind.
 | 10 | Transport framing and rotation | BOLT 8's: each message is two AEAD calls, a length and a body, and each key is replaced by `HKDF(ck, k)` every 1000 nonces. | Messages are AEAD ciphertexts under the split keys. | Not modelled. The lemmas stop at the split. | Yes, to a proof of channel security in the paper's model. Rotation is a further PRF chain that the paper's stages do not have, and the separately encrypted length is a second ciphertext per message. Neither changes the handshake. |
 | 11 | Explicit decapsulation failure | The reader aborts as on a tag failure, and must not continue with a default secret. | Not found in the parts of the paper that were read. | Covered. `dec` may return nothing, and both sessions then abort. | Only if ignored. A reader that continued past a failed act one decapsulation with a fixed secret would accept a tag anyone can compute; the spec says so. |
 | 12 | Who is authenticated when | The responder may send data with act four. It treats the initiator as authenticated only after the initiator's first transport message. | Table 2 puts initiator authenticity at stage 5, which is the same point. | Not modelled. No lemma here is about authentication. | No departure. It is listed because the lemmas here stop before that point. |
+| 13 | Order of act one | `e`, then `skem`, as in the Noise ML-KEM draft. | `skem`, then `e`. | As the spec. The lemmas were first checked with the paper's order, and hold with the same bounds. | Not for key secrecy: both fields are in `h` before the tag in either order. |
 
 Rows 3, 6, 9 and 10 are the ones a full proof would have to treat
 differently from the paper. Row 3 and row 9 are handled in this
@@ -275,7 +276,7 @@ check this: `ks_bound` is stated for programs that do not touch `KV`,
 KEM game is over by that point.
 
 `B` also never asks its oracle about the challenge ciphertext. In `SO.r1`
-the test `m.`1 = ct1` at `Secrecy.ec` line 64 sends the initiator's own
+the test `m.`2 = ct1` at `Secrecy.ec` line 64 sends the initiator's own
 ciphertext down the branch that uses the key schedule, and the one `decaps`
 call, at line 84, is in the other branch.
 
