@@ -1,39 +1,40 @@
-(* The negative control: with the responder's static private key, the
-   adversary tells the initiator's transport keys from a fresh pair almost
-   always.
+(* The negative control: with the ML-KEM half of the responder's static
+   private key, the adversary tells the initiator's transport keys from a
+   fresh pair almost always.
 
    KXL is the game KX of Handshake.ec with one change: the adversary is
-   also handed the responder's static private key. Everything else,
-   including the oracles, is the same code. The adversary Att decapsulates
-   act one, plays the responder's part itself, and compares the keys it
-   computes with the keys the game returns.
+   also handed the ML-KEM half of the responder's static private key. It
+   already holds the Diffie-Hellman half in KX. Everything else, including
+   the oracles, is the same code. The adversary Att decapsulates act one,
+   plays the responder's part itself, and compares the keys it computes
+   with the keys the game returns.
 
    This shows two things. The hypothesis the target lemma rests on, that the
-   responder's static key is not compromised, cannot be dropped. And the
-   game is not vacuous: its initiator does accept, and the keys it returns
-   do depend on the Mode. *)
+   ML-KEM half of the responder's static key is not compromised, cannot be
+   dropped. And the game is not vacuous: its initiator does accept, and the
+   keys it returns do depend on the Mode. *)
 
 require import AllCore Distr FMap List.
 require import Handshake.
 
 module type AdvL (O : HSOracles) = {
   proc run(pkR : pkey, pkI : pkey, skI : skey, m1 : act1, esk : skey,
-           skR : skey) : bool
+           dskR : dsk, mskR : msk) : bool
 }.
 
 module KXL (M : Mode) (A : AdvL) = {
   proc main() : bool = {
     var kR, kI, kE : pkey * skey;
-    var e1 : word * ctxt;
+    var e1 : ss * ctxt;
     var h : hstate;
     var tk : word;
     var c1 : tag_t;
     var b' : bool;
 
-    kR <$ kg;
-    e1 <$ enc kR.`1;
-    kI <$ kg;
-    kE <$ kg;
+    kR <@ HK.keygen();
+    e1 <@ HK.encaps(kR.`1);
+    kI <@ HK.keygen();
+    kE <@ HK.keygen();
     HS.skR <- kR.`2;
     HS.pkI <- kI.`1;
     HS.skI <- kI.`2;
@@ -52,7 +53,8 @@ module KXL (M : Mode) (A : AdvL) = {
     HS.rtk <- witness;
     HS.itk <- witness;
     HS.rh <- witness;
-    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (kE.`1, e1.`2, c1), kE.`2, kR.`2);
+    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (kE.`1, e1.`2, c1), kE.`2, kR.`2.`2,
+                       kR.`2.`1);
     return b';
   }
 }.
@@ -62,10 +64,10 @@ module KXL (M : Mode) (A : AdvL) = {
    kk is its own computation of the transport keys. *)
 module Att (O : HSOracles) = {
   proc run(pkR : pkey, pkI : pkey, skI : skey, m1 : act1, esk : skey,
-           skR : skey) : bool = {
+           dskR : dsk, mskR : msk) : bool = {
     var ck, tk : word;
     var h : hstate;
-    var e2, e3 : word * ctxt;
+    var e2, e3 : ss * ctxt;
     var c2, t4 : tag_t;
     var o3 : act3 option;
     var c4 : cct_t;
@@ -73,9 +75,9 @@ module Att (O : HSOracles) = {
     var ok : (word * word) option;
     var acc : bool;
 
-    (ck, tk) <- hkdf ck0 (Some (oget (dec skR m1.`2)));
+    (ck, tk) <- hkdf ck0 (Some (oget (hdec (mskR, dskR) m1.`2)));
     h <- mixtag (mixct (mixpk (h0 pkR) m1.`1) m1.`2) m1.`3;
-    e2 <$ enc m1.`1;
+    e2 <@ HK.encaps(m1.`1);
     h <- mixct h e2.`2;
     (ck, tk) <- hkdf ck (Some e2.`1);
     c2 <- seal0 tk 0 h;
@@ -83,7 +85,7 @@ module Att (O : HSOracles) = {
     h <- mixtag h c2;
     h <- mixcpk h (oget o3).`1;
     h <- mixtag h (oget o3).`2;
-    e3 <$ enc pkI;
+    e3 <@ HK.encaps(pkI);
     c4 <- sealct tk 3 h e3.`2;
     h <- mixcct h c4;
     (ck, tk) <- hkdf ck (Some e3.`1);
@@ -102,15 +104,35 @@ module Triv = {
 
 section.
 
-(* The KEM is perfectly correct and its distributions are lossless on
-   honest keys. *)
-declare axiom dec_correct (pk : pkey) (sk : skey) (s : word) (c : ctxt) :
+(* The ML-KEM half is perfectly correct and its distributions are lossless
+   on honest keys. *)
+declare axiom dec_correct (pk : mpk) (sk : msk) (s : word) (c : mct) :
   (pk, sk) \in kg => (s, c) \in enc pk => dec sk c = Some s.
 
 declare axiom kg_ll : is_lossless kg.
 
-declare axiom enc_ll (pk : pkey) (sk : skey) :
+declare axiom enc_ll (pk : mpk) (sk : msk) :
   (pk, sk) \in kg => is_lossless (enc pk).
+
+(* The Diffie-Hellman half is correct on honest keys: key generation always
+   returns, an honest public key parses, and the two parties of an exchange
+   compute the same value. *)
+declare axiom dkg_ll : is_lossless dkg.
+
+declare axiom dpk_ok_dkg (pk : dpk) (sk : dsk) : (pk, sk) \in dkg => dpk_ok pk.
+
+declare axiom dh_comm (p1 p2 : dpk) (s1 s2 : dsk) :
+  (p1, s1) \in dkg => (p2, s2) \in dkg => dh s1 p2 = dh s2 p1.
+
+(* So the hybrid is correct on honest keys. *)
+lemma hdec_correct (m : mpk * msk) (d e : dpk * dsk) (sc : word * mct) :
+  m \in kg => d \in dkg => e \in dkg => sc \in enc m.`1 =>
+  hdec (m.`2, d.`2) (sc.`2, e.`1) = Some (sc.`1, dh e.`2 d.`1).
+proof.
+case: m => pk sk; case: d => dp ds; case: e => ep es; case: sc => s c /=.
+move=> hm hd he hs; rewrite /hdec /= (dec_correct pk sk s c hm hs) /=.
+by rewrite (dpk_ok_dkg ep es he) /= (dh_comm dp ep ds es hd he).
+qed.
 
 (* The AEAD is correct: what is sealed opens. *)
 declare axiom open0_seal0 (k : word) (n : int) (h : hstate) :
@@ -120,10 +142,10 @@ declare axiom openct_sealct (k : word) (n : int) (h : hstate) (c : ctxt) :
   openct k n h (sealct k n h c) = Some c.
 
 (* What the initiator does with an honest act two. *)
-lemma i2_spec (ma : act2) (s c0 : word) (hh : hstate) (sk0 : skey) :
+lemma i2_spec (ma : act2) (s : ss) (c0 : word) (hh : hstate) (sk0 : skey) :
   phoare[HS(RealKey).i2 :
     m = ma /\ HS.ist = 0 /\ HS.key = None /\ HS.ick = c0 /\ HS.ih = hh /\
-    HS.skI = sk0 /\ dec HS.esk ma.`1 = Some s /\
+    HS.skI = sk0 /\ hdec HS.esk ma.`1 = Some s /\
     ma.`2 = seal0 (hkdf c0 (Some s)).`2 0 (mixct hh ma.`1)
     ==>
     HS.ist = 1 /\ HS.key = None /\ HS.skI = sk0 /\
@@ -133,10 +155,10 @@ lemma i2_spec (ma : act2) (s c0 : word) (hh : hstate) (sk0 : skey) :
 proof. by proc; auto => />; smt(open0_seal0). qed.
 
 (* What the initiator does with an honest act four. *)
-lemma i4_spec (ma : act4) (c : ctxt) (s c0 : word) :
+lemma i4_spec (ma : act4) (c : ctxt) (s : ss) (c0 : word) :
   phoare[HS(RealKey).i4 :
     m = ma /\ HS.ist = 1 /\ HS.ick = c0 /\
-    openct HS.itk 3 HS.ih ma.`1 = Some c /\ dec HS.skI c = Some s /\
+    openct HS.itk 3 HS.ih ma.`1 = Some c /\ hdec HS.skI c = Some s /\
     ma.`2 = seal0 (hkdf c0 (Some s)).`2 0 (mixcct HS.ih ma.`1)
     ==>
     HS.key = Some (hkdf (hkdf c0 (Some s)).`1 None)] = 1%r.
@@ -147,18 +169,20 @@ proof. by proc; inline *; auto => />; smt(open0_seal0). qed.
 lemma real_true :
   equiv[KXL(RealKey, Att).main ~ Triv.main : true ==> res{1}].
 proof.
-proc; inline Att(HS(RealKey)).run.
+proc; inline Att(HS(RealKey)).run HK.keygen HK.encaps.
 wp; call{1} (_: true ==> res = HS.key); first by proc.
 ecall{1} (i4_spec (c4, t4){1} e3{1}.`2 e3{1}.`1 HS.ick{1}).
-wp; rnd{1}; wp.
+wp; rnd{1}; rnd{1}; wp.
 ecall{1} (i2_spec (e2.`2, c2){1} e2{1}.`1 HS.ick{1} HS.ih{1} HS.skI{1}).
-wp; rnd{1}; wp; rnd{1}; rnd{1}; rnd{1}; rnd{1}; auto => />.
-rewrite kg_ll /= => -[pkR skR] hR /=.
-rewrite (enc_ll pkR skR hR) /= => -[s1 c1] h1 /= [pkI skI] hI /= [pkE skE] hE /=.
-rewrite (enc_ll pkE skE hE) /= => -[s2 c2] h2 /=.
-rewrite (dec_correct pkR skR s1 c1 hR h1) (dec_correct pkE skE s2 c2 hE h2) /=.
-move=> res3; rewrite (enc_ll pkI skI hI) /= => -[s3 c3] h3 /=.
-by rewrite openct_sealct (dec_correct pkI skI s3 c3 hI h3).
+wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}.
+wp; rnd{1}; rnd{1}; auto => />.
+rewrite kg_ll /= => -[pkR skR] hR; rewrite dkg_ll /= => dR hdR.
+rewrite (enc_ll pkR skR hR) /= => e1 he1 d1 hd1 [pkI skI] hI dI hdI.
+move=> [pkE skE] hE dE hdE; rewrite (enc_ll pkE skE hE) /= => e2 he2 d2 hd2.
+rewrite (hdec_correct (pkE, skE) dE d2 e2 hE hdE hd2 he2) /=.
+rewrite (hdec_correct (pkR, skR) dR d1 e1 hR hdR hd1 he1) /=.
+move=> res3; rewrite (enc_ll pkI skI hI) /= => e3 he3 d3 hd3.
+by rewrite openct_sealct /= (hdec_correct (pkI, skI) dI d3 e3 hI hdI hd3 he3).
 qed.
 
 (* Against the real keys the adversary always answers true. *)
@@ -206,7 +230,7 @@ lemma leak_rand &m :
 proof.
 byphoare (_: true ==> res) => //.
 proc; inline Att(HS(RandKey)).run.
-seq 44 : (HS.key = None) 1%r (mu1 dword witness) 0%r _ => //.
+seq 45 : (HS.key = None) 1%r (mu1 dword witness) 0%r _ => //.
 + exists* kk; elim* => v.
   inline HS(RandKey).test; wp.
   by call (i4_rand v); auto.

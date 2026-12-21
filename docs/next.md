@@ -2,11 +2,16 @@
 
 Update, 2026-12-21: act one is now `e, skem` and the protocol name
 `Noise_X1Kmlkem_<kem>_ChaChaPoly_SHA256`, following the Noise ML-KEM draft
-([ADR-002](adr/002-noise-draft-x1kmlkem.md)). The code, vectors, spec and all
-four formal models changed together. The next change is the hybrid format:
-ML-KEM first, P-521 points in libp521's 66-byte packed form, and both raw
-secrets into MixKey, which needs the key-secrecy proof reworked. The dates
-below are those of the earlier runs unless a row says otherwise.
+([ADR-002](adr/002-noise-draft-x1kmlkem.md), merged in pull request #20).
+On the branch `draft-hybrid`, the transport also has the draft's hybrids,
+`ML-KEM-768+P521packed` and `ML-KEM-1024+P521packed`: ML-KEM first, P-521
+points in libp521's 66-byte packed form, both secrets concatenated into
+MixKey ([ADR-003](adr/003-draft-hybrids-packed-p521.md)). The handshake now
+takes its own `KEM` interface, with `FromScheme` for pq-sphinx's schemes,
+and depends on libp521 at `88cba29`. The EasyCrypt proof was reworked so its
+secrecy rests on the ML-KEM half. Next, after that branch merges, is a byte
+exact Lean model with Goose and VCVio workspaces in libp521's layout. The
+dates below are those of the earlier runs unless a row says otherwise.
 
 Date: 2026-12-07, with updates on 2026-12-08 and 2026-12-09. Everything
 below is committed and pushed on `main`, which was at `701be30` (the merge
@@ -28,13 +33,15 @@ targets and a ProVerif model.
 | Handshake and transport | `params.go`, `machine.go`, `cipher.go`, `transport.go` | Complete for the state machine: four acts, split, framing, rotation. No `net.Conn` wrapper. |
 | Randomness hardening | `seec.go` | Optional `SEECReader`; the spec recommends SEEC, local only. |
 | Size printer | `cmd/actsize` | `make sizes`. |
-| Vectors | `testdata/vectors.json` | ML-KEM-768, DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768. |
+| Vectors | `testdata/vectors.json` | ML-KEM-768, DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768, ML-KEM-768+P521packed. |
+| Draft hybrids | `hybrid/`, `kem.go` | The Noise draft's ML-KEM+P-521 construction with packed points, behind the package's own `KEM` interface. |
 | Formal model | `docs/formal/proverif/` | Eight variants, all matching their expected files. |
 | Joint symbolic model | `docs/formal/proverif/shared-key/` | One static KEM key used by this handshake and pq-sphinx's onion. Ten variants; `make proverif-shared-key`. |
 | Lean model | `docs/formal/lean/` | The handshake with stage-indexed state; functional theorems and a check against the vectors. `make lean`. |
 | EasyCrypt proof | `docs/formal/easycrypt/` | Initiator key secrecy, computational, classical, one session each side. `make easycrypt`. |
 | Decision | `docs/adr/001-pqxk-four-acts.md` | Accepted for the draft; not ruled on by the owner. |
 | Decision | `docs/adr/002-noise-draft-x1kmlkem.md` | Accepted by the owner, 2026-12-21. |
+| Decision | `docs/adr/003-draft-hybrids-packed-p521.md` | Accepted by the owner, 2026-12-21. |
 
 The dependency on pq-sphinx is the published module at commit
 `4c390a45aef8` (`go get github.com/roasbeef/pq-sphinx@main` on 2026-12-07),
@@ -44,7 +51,8 @@ with no `replace` directive.
 
 | Claim | How it is known |
 |---|---|
-| The handshake is the Noise ML-KEM draft's X1Kmlkem | `draft_test.go`, 2026-12-21: a second implementation reproduces two of the draft's vectors and agrees with the package for all 14 schemes. Plain ML-KEM only; the hybrids are not the draft's. |
+| The handshake is the Noise ML-KEM draft's X1Kmlkem | `draft_test.go`, 2026-12-21: a second implementation reproduces four of the draft's vectors and agrees with the package for all 16 schemes. The two ML-KEM+P-521 vectors run through the `hybrid` package with a test-only x-only P-521, which checks the layout of the halves; the packed parity bit itself is the repository's own. |
+| The draft hybrids | `hybrid/hybrid_test.go` and `kem_test.go`, 2026-12-21: layout, names, parity, every rejection with a test, 93.9% of the package's statements. `make check` and `make fuzz` exit 0. |
 | The design draft's pattern is pqXK as the paper gives it | Read in Figure 2 of the author's copy of eprint 2022/539, dated May 19, 2022. The eprint PDF itself was behind a Cloudflare challenge and was not read. |
 | `make check` passes | Run on 2026-12-09 on the `docs-pass` branch: gofmt, vet, race tests, coverage, doc check; exit 0. Also run on 2026-12-07 and at the 2026-12-08 merge. |
 | Coverage 99.7% of statements | `go test -cover`, rerun on 2026-12-09 with the same figure. The one uncovered branch is a non-ciphertext error from `Decapsulate`, which no implemented scheme returns for a key of its own type. |
@@ -149,8 +157,12 @@ by URI, which is the node URI format item below.
   obtains the claimed initiator's static key. The spec limits that flight
   to what it would send to anyone claiming the key. Whether `init` alone is
   acceptable there is for the owner.
-- **The draft's hybrid format.** See the update at the top and
-  [open questions](wiki/open-questions.md).
+- **The mandatory suite.** The draft-format hybrid, ML-KEM alone, or
+  something else; and whether pq-sphinx's curve-first hybrids stay usable
+  over the transport. See [open questions](wiki/open-questions.md).
+- **The P-521 half of a hybrid is not in any proof.** The EasyCrypt result
+  holds with the responder's DH key given away; secrecy from P-521 alone
+  would need a Diffie-Hellman assumption.
 - **Dual-stack negotiation** between BOLT 8 and this protocol.
 - **Denial of service.** Act one is 2,289 bytes for ML-KEM-768 and costs the
   responder one decapsulation before anything is authenticated.
@@ -166,9 +178,14 @@ by URI, which is the node URI format item below.
    computational joint statement is the gap to close.
 4. A `net.Conn` wrapper in the style of brontide's, if the package is to be
    tried inside lnd.
-5. Extend the EasyCrypt proof towards authentication and the hybrid suites
-   (`enc_ok_ll`), and then towards a channel-security statement that
-   includes the responder's first flight. Exit: lemmas checked by
+5. A byte-exact Lean model of `machine.go`, a `lean-goose/` workspace that
+   translates the package with Goose and proves its bodies against the model,
+   and a `lean-vcv/` workspace with the key-secrecy game in VCVio, in
+   libp521's layout and pins. The owner asked for this as the pull request
+   after the draft hybrids. Exit: the three builds pass from a script, with
+   their limits stated.
+6. Extend the EasyCrypt proof towards authentication, and then towards a
+   channel-security statement that includes the responder's first flight. Exit: lemmas checked by
    `make easycrypt` with their limits stated in its README.
 
 The formal gates, none part of `make check`: `make proverif` (ProVerif 2.05,

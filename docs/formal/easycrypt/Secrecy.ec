@@ -1,5 +1,6 @@
 (* The initiator's transport keys are indistinguishable from uniform if the
-   responder's static KEM key is not compromised.
+   ML-KEM half of the responder's static key is not compromised, whatever
+   becomes of the Diffie-Hellman half.
 
    The proof is a chain of exact game equalities around three kinds of
    assumption step, written once for either Mode:
@@ -9,10 +10,11 @@
      KSG(Init0, KSa, DP(M)) to KSG(Init4, KS4, DP(M))                      (ks_bound)
      KSG(Init4, KS4, DP(RealKey))       = KSG(Init4, KS4, DP(RandKey))     (hop_final)
 
-   The KEM's IND-CCA advantage pays for replacing the act one secret by a
-   uniform value. ks_bound, from Schedule.ec, pays for replacing every key
-   derived from it by an independent uniform value. After that the transport
-   keys are a fresh pair whichever Mode is used. *)
+   The IND-CCA advantage of the ML-KEM half pays for replacing the act one
+   ML-KEM secret by a uniform value. ks_bound, from Schedule.ec, pays for
+   replacing every key derived from it, under any Diffie-Hellman value, by
+   an independent uniform value. After that the transport keys are a fresh
+   pair whichever Mode is used. *)
 
 require import AllCore Distr FMap List.
 require import Handshake Schedule.
@@ -21,29 +23,36 @@ require import Handshake Schedule.
 (* The two sessions again, written for the reductions. They differ from HS
    in two ways.
 
-   No chaining key that descends from the honest act one secret is held
-   here. Such a key is named by the later secrets mixed into it (ix2 for the
-   initiator, rx2 for the responder), and every use goes through the key
+   No chaining key that descends from the honest act one ML-KEM secret is
+   held here. Such a key is named by the Diffie-Hellman value mixed in with
+   that secret (iz for the initiator, rz for the responder) and by the later
+   secrets mixed into it (ix2 and rx2), and every use goes through the key
    schedule S.
 
-   The responder decapsulates through the oracle DO, and only when act one
-   carries a ciphertext other than the initiator's. When it carries the
-   initiator's own ciphertext, the responder is on the honest chain (rhon)
-   and uses S as the initiator does. *)
+   The responder decapsulates the ML-KEM half through the oracle DO, and
+   only when act one carries an ML-KEM ciphertext other than the
+   initiator's. When it carries the initiator's own, whatever Diffie-Hellman
+   half comes with it, the responder is on a chain of the honest ML-KEM
+   secret (rhon) and uses S at its own Diffie-Hellman value. That value is
+   the initiator's when the Diffie-Hellman half is the initiator's too, and
+   may be any other value otherwise. *)
 module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
   var skI, esk : skey
+  var dskR : dsk
   var pkI : pkey
-  var ct1 : ctxt
+  var ct1 : mct
   var hR : hstate
 
-  var ix2 : word
+  var iz : dh_t
+  var ix2 : ss
   var ih : hstate
   var itk : word
   var ist : int
   var key : (word * word) option
 
   var rhon : bool
-  var rx2 : word
+  var rz : dh_t
+  var rx2 : ss
   var rck : word
   var rh : hstate
   var rtk : word
@@ -52,43 +61,48 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
   proc r1(m : act1) : act2 option = {
     var r : act2 option;
     var h : hstate;
-    var oss : word option;
+    var oms : word option;
+    var z : dh_t;
     var ck, tk : word;
-    var es : word * ctxt;
+    var es : ss * ctxt;
     var c2 : tag_t;
 
     r <- None;
     if (rst = 0) {
       rst <- 3;
       h <- mixpk hR m.`1;
-      if (m.`2 = ct1) {
-        tk <@ S.tk1();
-        h <- mixct h m.`2;
-        if (open0 tk 0 h m.`3) {
-          h <- mixtag h m.`3;
-          if (pk_ok m.`1) {
-            es <$ enc m.`1;
-            h <- mixct h es.`2;
-            tk <@ S.tk2(es.`1);
-            c2 <- seal0 tk 0 h;
-            h <- mixtag h c2;
-            rhon <- true;
-            rx2 <- es.`1;
-            rtk <- tk;
-            rh <- h;
-            rst <- 1;
-            r <- Some (es.`2, c2);
-          }
-        }
-      } else {
-        oss <@ DO.decaps(m.`2);
-        if (oss <> None) {
-          (ck, tk) <- hkdf ck0 (Some (oget oss));
+      if (m.`2.`1 = ct1) {
+        if (dpk_ok m.`2.`2) {
+          z <- dh dskR m.`2.`2;
+          tk <@ S.tk1(z);
           h <- mixct h m.`2;
           if (open0 tk 0 h m.`3) {
             h <- mixtag h m.`3;
             if (pk_ok m.`1) {
-              es <$ enc m.`1;
+              es <@ HK.encaps(m.`1);
+              h <- mixct h es.`2;
+              tk <@ S.tk2(z, es.`1);
+              c2 <- seal0 tk 0 h;
+              h <- mixtag h c2;
+              rhon <- true;
+              rz <- z;
+              rx2 <- es.`1;
+              rtk <- tk;
+              rh <- h;
+              rst <- 1;
+              r <- Some (es.`2, c2);
+            }
+          }
+        }
+      } else {
+        oms <@ DO.decaps(m.`2.`1);
+        if (dpk_ok m.`2.`2 /\ oms <> None) {
+          (ck, tk) <- hkdf ck0 (Some (oget oms, dh dskR m.`2.`2));
+          h <- mixct h m.`2;
+          if (open0 tk 0 h m.`3) {
+            h <- mixtag h m.`3;
+            if (pk_ok m.`1) {
+              es <@ HK.encaps(m.`1);
               h <- mixct h es.`2;
               (ck, tk) <- hkdf ck (Some es.`1);
               c2 <- seal0 tk 0 h;
@@ -112,7 +126,7 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
     var h : hstate;
     var opk : pkey option;
     var tk : word;
-    var es : word * ctxt;
+    var es : ss * ctxt;
     var c4 : cct_t;
     var t4 : tag_t;
 
@@ -125,11 +139,11 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
         if (open0 rtk 2 h m.`2) {
           h <- mixtag h m.`2;
           if (pk_ok (oget opk)) {
-            es <$ enc (oget opk);
+            es <@ HK.encaps(oget opk);
             c4 <- sealct rtk 3 h es.`2;
             h <- mixcct h c4;
             if (rhon) {
-              tk <@ S.tk3(rx2, es.`1);
+              tk <@ S.tk3(rz, rx2, es.`1);
             } else {
               tk <- (hkdf rck (Some es.`1)).`2;
             }
@@ -146,7 +160,7 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
   proc i2(m : act2) : act3 option = {
     var r : act3 option;
     var h : hstate;
-    var oss : word option;
+    var oss : ss option;
     var tk : word;
     var c3 : cpk_t;
     var t3 : tag_t;
@@ -155,9 +169,9 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
     if (ist = 0) {
       ist <- 3;
       h <- mixct ih m.`1;
-      oss <- dec esk m.`1;
+      oss <- hdec esk m.`1;
       if (oss <> None) {
-        tk <@ S.tk2(oget oss);
+        tk <@ S.tk2(iz, oget oss);
         if (open0 tk 0 h m.`2) {
           h <- mixtag h m.`2;
           c3 <- sealpk tk 1 h pkI;
@@ -179,7 +193,7 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
     var r : bool;
     var h : hstate;
     var oct : ctxt option;
-    var oss : word option;
+    var oss : ss option;
     var tk : word;
     var ks : word * word;
 
@@ -189,11 +203,11 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
       oct <- openct itk 3 ih m.`1;
       if (oct <> None) {
         h <- mixcct ih m.`1;
-        oss <- dec skI (oget oct);
+        oss <- hdec skI (oget oct);
         if (oss <> None) {
-          tk <@ S.tk3(ix2, oget oss);
+          tk <@ S.tk3(iz, ix2, oget oss);
           if (open0 tk 0 h m.`2) {
-            ks <@ S.fin(ix2, oget oss);
+            ks <@ S.fin(iz, ix2, oget oss);
             ks <@ M.pick(ks);
             key <- Some ks;
             ist <- 2;
@@ -210,26 +224,35 @@ module SO (M : Mode) (S : KS) (DO : KEM.Oracles_CCA) : HSOracles = {
   }
 }.
 
-(* Everything after the responder's key pair and the act one encapsulation:
-   the other key pairs, the rest of act one, and the adversary. *)
+(* Everything after the responder's ML-KEM key pair and the act one ML-KEM
+   encapsulation: the responder's Diffie-Hellman key pair, the other key
+   pairs, the Diffie-Hellman half of act one, the rest of act one, and the
+   adversary. *)
 module Body (M : Mode) (A : Adv) (S : KS) (DO : KEM.Oracles_CCA) = {
-  proc run(pk : pkey, c : ctxt) : bool = {
+  proc run(pk : mpk, c : mct) : bool = {
+    var dR, d1 : dpk * dsk;
     var kI, kE : pkey * skey;
+    var pkR : pkey;
     var h : hstate;
     var tk : word;
     var c1 : tag_t;
     var b' : bool;
 
-    kI <$ kg;
-    kE <$ kg;
+    dR <$ dkg;
+    d1 <$ dkg;
+    kI <@ HK.keygen();
+    kE <@ HK.keygen();
+    pkR <- (pk, dR.`1);
+    SO.dskR <- dR.`2;
     SO.pkI <- kI.`1;
     SO.skI <- kI.`2;
     SO.esk <- kE.`2;
     SO.ct1 <- c;
-    SO.hR <- h0 pk;
+    SO.iz <- dh d1.`2 dR.`1;
+    SO.hR <- h0 pkR;
     h <- mixpk SO.hR kE.`1;
-    tk <@ S.tk1();
-    h <- mixct h c;
+    tk <@ S.tk1(SO.iz);
+    h <- mixct h (c, d1.`1);
     c1 <- seal0 tk 0 h;
     SO.ih <- mixtag h c1;
     SO.ist <- 0;
@@ -237,34 +260,36 @@ module Body (M : Mode) (A : Adv) (S : KS) (DO : KEM.Oracles_CCA) = {
     SO.rst <- 0;
     SO.rhon <- false;
     SO.ix2 <- witness;
+    SO.rz <- witness;
     SO.rx2 <- witness;
     SO.rck <- witness;
     SO.rtk <- witness;
     SO.itk <- witness;
     SO.rh <- witness;
-    b' <@ A(SO(M, S, DO)).run(pk, kI.`1, kI.`2, (kE.`1, c, c1), kE.`2);
+    b' <@ A(SO(M, S, DO)).run(pkR, kI.`1, kI.`2, (kE.`1, (c, d1.`1), c1), kE.`2, dR.`2);
     return b';
   }
 }.
 
-(* The reduction to the KEM's IND-CCA game. The challenge public key is the
-   responder's static key, the challenge ciphertext is the one in act one,
-   and the challenge key takes the place of the act one secret. The
-   responder asks the decapsulation oracle about any other ciphertext, at
-   most once, since there is one responder session. BV.ks records the
-   challenge key, so that the lemmas without perfect correctness can name
-   the event that it is not what the challenge ciphertext decapsulates
-   to. *)
+(* The reduction to the IND-CCA game of the ML-KEM half. The challenge
+   public key is the ML-KEM half of the responder's static key, the
+   challenge ciphertext is the ML-KEM half of the one in act one, and the
+   challenge key takes the place of the act one ML-KEM secret. The reduction
+   makes every Diffie-Hellman key itself. The responder asks the
+   decapsulation oracle about any other ML-KEM ciphertext, at most once,
+   since there is one responder session. BV.ks records the challenge key, so
+   that the lemmas without perfect correctness can name the event that it
+   is not what the challenge ciphertext decapsulates to. *)
 module BV = {
   var ks : word
 }.
 
 module B (M : Mode) (A : Adv) (O : KEM.Oracles_CCA) = {
-  proc distinguish(pk : pkey, k : word, c : ctxt) : bool = {
+  proc distinguish(pk : mpk, k : word, c : mct) : bool = {
     var b';
 
     BV.ks <- k;
-    (KV.ck1, KV.tk1) <- hkdf ck0 (Some k);
+    KV.k <- k;
     KV.fdone <- false;
     b' <@ Body(M, A, KSa, O).run(pk, c);
     return b';
@@ -272,7 +297,7 @@ module B (M : Mode) (A : Adv) (O : KEM.Oracles_CCA) = {
 }.
 
 (* The same handshake as a program over the key schedule alone. It makes
-   the responder's key pair itself and decapsulates with it. *)
+   the responder's ML-KEM key pair itself and decapsulates with it. *)
 module DP (M : Mode) (A : Adv) (S : KS) = {
   proc run() : bool = {
     var pk, sk, k, c, b';
@@ -290,16 +315,16 @@ module DP (M : Mode) (A : Adv) (S : KS) = {
 section.
 
 declare module A <: Adv {
-  -HS, -SO, -KV, -BV, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
+  -HS, -SO, -KV, -BV, -IkmReal, -IkmIdeal, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
 }.
 
 section Generic.
 
 declare module M <: Mode {
-  -A, -HS, -SO, -KV, -BV, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
+  -A, -HS, -SO, -KV, -BV, -IkmReal, -IkmIdeal, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
 }.
 
-(* With a uniform key in place of the act one secret, B is the handshake
+(* With a uniform key in place of the act one ML-KEM secret, B is the handshake
    over the real key schedule. *)
 lemma hop_sched &m :
   Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(M, A)).main(true) @ &m : res]
@@ -307,9 +332,9 @@ lemma hop_sched &m :
 proof.
 byequiv => //; proc; inline *.
 swap{1} 6 -5.
-wp; call (_: ={glob SO, KV.ck1, KV.tk1, KV.fdone, glob KEM.O_CCA2_Default, glob M});
+wp; call (_: ={glob SO, KV.k, KV.fdone, glob KEM.O_CCA2_Default, glob M});
   first 5 by sim.
-by wp; rnd; rnd; wp; rnd; wp; rnd; wp; rnd; auto.
+by auto.
 qed.
 
 end section Generic.
@@ -321,26 +346,26 @@ lemma hop_final &m :
   = Pr[KSG(Init4, KS4, DP(RandKey, A)).main() @ &m : res].
 proof.
 byequiv => //; proc; inline *.
-wp; call (_: ={glob SO, KV.tk1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}).
+wp; call (_: ={glob SO, KV.t1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}).
 + by sim.
 + by sim.
 + by sim.
 + proc.
-  seq 1 1 : (={m, r, glob SO, KV.tk1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}); first by auto.
+  seq 1 1 : (={m, r, glob SO, KV.t1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}); first by auto.
   if => //.
-  seq 2 2 : (={m, r, oct, glob SO, KV.tk1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}); first by auto.
+  seq 2 2 : (={m, r, oct, glob SO, KV.t1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}); first by auto.
   if => //.
-  seq 2 2 : (={m, r, oct, h, oss, glob SO, KV.tk1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default});
+  seq 2 2 : (={m, r, oct, h, oss, glob SO, KV.t1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default});
     first by auto.
   if => //.
-  seq 1 1 : (={m, r, oct, h, oss, tk, glob SO, KV.tk1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default});
+  seq 1 1 : (={m, r, oct, h, oss, tk, glob SO, KV.t1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default});
     first by sim.
   if => //.
   inline RealKey.pick RandKey.pick KS4.fin.
-  seq 3 3 : (={glob SO, KV.tk1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}); first by sim.
+  seq 4 4 : (={glob SO, KV.t1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default}); first by sim.
   by wp; rnd; rnd; wp; rnd{2}; rnd{2}; auto => />; smt(dword_ll).
 + by sim.
-by auto.
+by sim : (={glob A, glob SO, KV.t1, KV.fdone, KV.t2, KV.t3, glob KEM.O_CCA2_Default} /\ ={pkR, kI, kE, c0, d1, c1, dR}).
 qed.
 
 end section.
@@ -350,26 +375,48 @@ end section.
 section.
 
 declare module A <: Adv {
-  -HS, -SO, -KV, -BV, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
+  -HS, -SO, -KV, -BV, -IkmReal, -IkmIdeal, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
 }.
 
-(* The KEM is perfectly correct: an honestly made ciphertext always
-   decapsulates to its secret under an honestly made key. README.md says
-   which KEMs meet this. *)
-declare axiom dec_correct (pk : pkey) (sk : skey) (s : word) (c : ctxt) :
+(* The ML-KEM half is perfectly correct: an honestly made ciphertext
+   always decapsulates to its secret under an honestly made key. README.md
+   says which KEMs meet this. Nothing is asked of the Diffie-Hellman half. *)
+declare axiom dec_correct (pk : mpk) (sk : msk) (s : word) (c : mct) :
   (pk, sk) \in kg => (s, c) \in enc pk => dec sk c = Some s.
 
 section Generic.
 
 declare module M <: Mode {
-  -A, -HS, -SO, -KV, -BV, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
+  -A, -HS, -SO, -KV, -BV, -IkmReal, -IkmIdeal, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
 }.
+
+(* The relation between the game and the reduction, with ok the fact that
+   the challenge ML-KEM ciphertext decapsulates to the stored key. *)
+op rel (ok : bool)
+  (skR : skey) (skI esk : skey) (pkI : pkey) (hR ih : hstate) (itk : word)
+  (ist : int) (key : (word * word) option) (rh : hstate) (rtk : word)
+  (rst : int) (ick rck : word)
+  (sk : msk) (c' : mct) (k : word) (fdone : bool)
+  (dskR : dsk) (ct1 : mct) (skI' esk' : skey) (pkI' : pkey) (hR' ih' : hstate)
+  (itk' : word) (ist' : int) (key' : (word * word) option) (rh' : hstate)
+  (rtk' : word) (rst' : int) (iz : dh_t) (ix2 : ss) (rhon : bool) (rz : dh_t)
+  (rx2 : ss) (rck' : word) : bool =
+  skR = (sk, dskR) /\ c' = ct1 /\ (ok => dec sk ct1 = Some k) /\
+  skI = skI' /\ esk = esk' /\ pkI = pkI' /\ hR = hR' /\ ih = ih' /\
+  itk = itk' /\ ist = ist' /\ key = key' /\ rh = rh' /\ rtk = rtk' /\
+  rst = rst' /\
+  (ist' = 0 => ick = (hkdf ck0 (Some (k, iz))).`1) /\
+  (ist' = 1 => ick = (hkdf (hkdf ck0 (Some (k, iz))).`1 (Some ix2)).`1) /\
+  (rst' = 1 =>
+     rck = if rhon then (hkdf (hkdf ck0 (Some (k, rz))).`1 (Some rx2)).`1
+           else rck') /\
+  ((ist' = 0 \/ ist' = 1) => !fdone).
 
 (* With the real key, B is the handshake game exactly. B's responder uses
    the challenge key where the game's responder decapsulates the
-   initiator's ciphertext, which is the same value by dec_correct. The
-   chaining keys the game holds are the ones the schedule computes from the
-   stored secrets. *)
+   initiator's ML-KEM ciphertext, which is the same value by dec_correct.
+   The chaining keys the game holds are the ones the schedule computes from
+   the stored secrets. *)
 lemma hop_kem &m :
   Pr[KX(M, A).main() @ &m : res]
   = Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(M, A)).main(false) @ &m : res].
@@ -378,31 +425,24 @@ byequiv => //; proc; inline *.
 wp.
 call (_:
   ={glob M} /\
-  HS.skR{1} = KEM.O_CCA2_Default.sk{2} /\
-  KEM.O_CCA2_Default.c'{2} = SO.ct1{2} /\
-  dec KEM.O_CCA2_Default.sk{2} SO.ct1{2} <> None /\
-  hkdf ck0 (dec KEM.O_CCA2_Default.sk{2} SO.ct1{2}) = (KV.ck1{2}, KV.tk1{2}) /\
-  HS.skI{1} = SO.skI{2} /\ HS.esk{1} = SO.esk{2} /\ HS.pkI{1} = SO.pkI{2} /\
-  HS.hR{1} = SO.hR{2} /\ HS.ih{1} = SO.ih{2} /\ HS.itk{1} = SO.itk{2} /\
-  HS.ist{1} = SO.ist{2} /\ HS.key{1} = SO.key{2} /\ HS.rh{1} = SO.rh{2} /\
-  HS.rtk{1} = SO.rtk{2} /\ HS.rst{1} = SO.rst{2} /\
-  (SO.ist{2} = 0 => HS.ick{1} = KV.ck1{2}) /\
-  (SO.ist{2} = 1 => HS.ick{1} = (hkdf KV.ck1{2} (Some SO.ix2{2})).`1) /\
-  (SO.rst{2} = 1 =>
-     HS.rck{1} = if SO.rhon{2} then (hkdf KV.ck1{2} (Some SO.rx2{2})).`1
-                 else SO.rck{2}) /\
-  ((SO.ist{2} = 0 \/ SO.ist{2} = 1) => !KV.fdone{2})).
+  rel true HS.skR{1} HS.skI{1} HS.esk{1} HS.pkI{1} HS.hR{1} HS.ih{1} HS.itk{1}
+    HS.ist{1} HS.key{1} HS.rh{1} HS.rtk{1} HS.rst{1} HS.ick{1} HS.rck{1}
+    KEM.O_CCA2_Default.sk{2} KEM.O_CCA2_Default.c'{2} KV.k{2} KV.fdone{2}
+    SO.dskR{2} SO.ct1{2} SO.skI{2} SO.esk{2} SO.pkI{2} SO.hR{2} SO.ih{2}
+    SO.itk{2} SO.ist{2} SO.key{2} SO.rh{2} SO.rtk{2} SO.rst{2} SO.iz{2}
+    SO.ix2{2} SO.rhon{2} SO.rz{2} SO.rx2{2} SO.rck{2}).
 (* r1 *)
 + proc; sp.
   if; first by move=> />.
   - sp.
-    case (m{2}.`2 = SO.ct1{2}).
+    case (m{2}.`2.`1 = SO.ct1{2}).
     + rcondt{2} 1; first by auto.
-      rcondt{1} 1; first by auto => /> /#.
       inline *; sp.
       if; first by move=> /> /#.
-      * sp; if; first by move=> />.
-        + by auto => /> /#.
+      * sp; if; first by move=> /> /#.
+        + sp; if; first by move=> />.
+          - by wp; rnd; rnd; auto => /> /#.
+          by auto => /> /#.
         by auto => /> /#.
       by auto => /> /#.
     rcondf{2} 1; first by auto.
@@ -412,7 +452,7 @@ call (_:
     if; first by move=> /> /#.
     + sp; if; first by move=> /> /#.
       * sp; if; first by move=> />.
-        + by auto => /> /#.
+        + by wp; rnd; rnd; auto => /> /#.
         by auto => /> /#.
       by auto => /> /#.
     by auto => /> /#.
@@ -444,22 +484,22 @@ call (_:
     by auto => /> /#.
   by auto => /> /#.
 (* test *)
-+ by proc; auto.
-wp; rnd; rnd; wp; rnd{2}; wp; rnd; wp; rnd; auto => />.
-move=> [pk sk] hkg [s c] henc /= k' _ kI _ kE _.
-have -> /= : dec sk c = Some s by exact (dec_correct pk sk s c).
-by case: (hkdf ck0 (Some s)) => a1 a2 /=.
++ by proc; auto => /> /#.
+swap{2} 20 -16.
+wp; rnd; rnd; wp; rnd; rnd; wp; rnd; wp; rnd{2}; wp; rnd; wp; rnd; wp; rnd; auto => />.
+move=> [pk sk] hkg _ _ [s c] henc *.
+exact (dec_correct pk sk s c hkg henc).
 qed.
 
 end section Generic.
 
 (* The target lemma. The game is KX: one initiator session, one responder
    session, an adversary that controls the network and is given every
-   secret key except the responder's static one. The advantage in telling
-   the initiator's transport keys from a fresh uniform pair is at most the
-   KEM's IND-CCA advantage against B, plus the first key derivation
-   assumption against CA, plus the multi-key PRF advantage of HKDF against
-   CB, CC and CD, each once per Mode. *)
+   secret key except the ML-KEM half of the responder's static one. The
+   advantage in telling the initiator's transport keys from a fresh uniform
+   pair is at most the IND-CCA advantage of the ML-KEM half against B, plus
+   the first key derivation assumption against CA, plus the multi-key PRF
+   advantage of HKDF against CB, CC and CD, each once per Mode. *)
 lemma initiator_key_secrecy &m :
   `|Pr[KX(RealKey, A).main() @ &m : res] - Pr[KX(RandKey, A).main() @ &m : res]|
   <=
@@ -467,10 +507,10 @@ lemma initiator_key_secrecy &m :
     - Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RealKey, A)).main(true) @ &m : res]|
   + `|Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(false) @ &m : res]
     - Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(true) @ &m : res]|
-  + `|Pr[ExtReal(CA(DP(RealKey, A))).main() @ &m : res]
-    - Pr[ExtIdeal(CA(DP(RealKey, A))).main() @ &m : res]|
-  + `|Pr[ExtReal(CA(DP(RandKey, A))).main() @ &m : res]
-    - Pr[ExtIdeal(CA(DP(RandKey, A))).main() @ &m : res]|
+  + `|Pr[IkmGame(IkmReal, CA(DP(RealKey, A))).main() @ &m : res]
+    - Pr[IkmGame(IkmIdeal, CA(DP(RealKey, A))).main() @ &m : res]|
+  + `|Pr[IkmGame(IkmReal, CA(DP(RandKey, A))).main() @ &m : res]
+    - Pr[IkmGame(IkmIdeal, CA(DP(RandKey, A))).main() @ &m : res]|
   + `|Pr[MuGame(MuReal, CB(DP(RealKey, A))).main() @ &m : res]
     - Pr[MuGame(MuIdeal, CB(DP(RealKey, A))).main() @ &m : res]|
   + `|Pr[MuGame(MuReal, CB(DP(RandKey, A))).main() @ &m : res]
@@ -498,17 +538,20 @@ end section.
 print initiator_key_secrecy.
 
 (* ---------------------------------------------------------------------- *)
-(* The library's correctness game for the KEM, followed by the two key
-   generations the reduction makes before it runs the adversary. Its
-   failure probability is at most the correctness game's (corrX_le): if a
-   key generation can fail to produce a result, runs are only lost. *)
+(* The library's correctness game for the ML-KEM half, followed by the key
+   generations the reduction makes before it runs the adversary: two
+   Diffie-Hellman key pairs and two hybrid key pairs. Its failure
+   probability is at most the correctness game's (corrX_le): if a key
+   generation can fail to produce a result, runs are only lost. *)
 module CorrX = {
   proc main() : bool = {
-    var b, kI, kE;
+    var b, dR, d1, kI, kE;
 
     b <@ KEM.Correctness(K).main();
-    kI <$ kg;
-    kE <$ kg;
+    dR <$ dkg;
+    d1 <$ dkg;
+    kI <@ HK.keygen();
+    kE <@ HK.keygen();
     return b;
   }
 }.
@@ -529,30 +572,35 @@ byphoare (_: true ==> !res) => //.
 proc.
 seq 1 : (!b) (Pr[KEM.Correctness(K).main() @ &m : !res]) 1%r _ 0%r => //.
 + by call (corr_ph &m).
-by hoare; auto.
+by hoare; inline *; auto.
 qed.
 
 (* ---------------------------------------------------------------------- *)
 (* The target lemma with a decapsulation failure rate in place of perfect
-   correctness, for a KEM that is not perfectly correct. The price is two
-   hypotheses: the adversary terminates whenever its oracles do, and
-   encapsulation to a key that parses always returns. *)
+   correctness, for an ML-KEM half that is not perfectly correct. The price
+   is three hypotheses: the adversary terminates whenever its oracles do,
+   ML-KEM encapsulation to a key that parses always returns, and
+   Diffie-Hellman key generation always returns. The last two make the
+   responder's hybrid encapsulations, which run inside the oracles,
+   terminate. *)
 section.
 
 declare module A <: Adv {
-  -HS, -SO, -KV, -BV, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
+  -HS, -SO, -KV, -BV, -IkmReal, -IkmIdeal, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
 }.
 
 declare axiom A_ll (O <: HSOracles {-A}) :
   islossless O.r1 => islossless O.r3 => islossless O.i2 =>
   islossless O.i4 => islossless O.test => islossless A(O).run.
 
-declare axiom enc_ok_ll (pk : pkey) : pk_ok pk => is_lossless (enc pk).
+declare axiom enc_ok_ll (pk : mpk) : mpk_ok pk => is_lossless (enc pk).
+
+declare axiom dkg_ll : is_lossless dkg.
 
 section Generic.
 
 declare module M <: Mode {
-  -A, -HS, -SO, -KV, -BV, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
+  -A, -HS, -SO, -KV, -BV, -IkmReal, -IkmIdeal, -MuReal, -MuIdeal, -KEM.O_CCA2_Default
 }.
 
 declare axiom M_ll : islossless M.pick.
@@ -564,7 +612,7 @@ proc; sp; if; last by auto.
 sp; if; last by auto.
 sp; if; last by auto.
 sp; if; last by auto.
-by auto => />; smt(enc_ok_ll).
+by inline *; auto => />; smt(enc_ok_ll dkg_ll).
 qed.
 
 lemma hs_r3_ll : islossless HS(M).r3.
@@ -573,7 +621,7 @@ proc; sp; if; last by auto.
 sp; if; last by auto.
 sp; if; last by auto.
 sp; if; last by auto.
-by auto => />; smt(enc_ok_ll).
+by inline *; auto => />; smt(enc_ok_ll dkg_ll).
 qed.
 
 lemma hs_i2_ll : islossless HS(M).i2.
@@ -593,7 +641,7 @@ proof. by proc. qed.
 
 (* The Mode terminates and cannot touch the three values the failure
    event reads. *)
-lemma pick_pres (P : skey -> ctxt -> word -> bool) :
+lemma pick_pres (P : msk -> mct -> word -> bool) :
   phoare[M.pick :
     P KEM.O_CCA2_Default.sk SO.ct1 BV.ks
     ==> P KEM.O_CCA2_Default.sk SO.ct1 BV.ks] = 1%r.
@@ -604,7 +652,7 @@ by proc (P KEM.O_CCA2_Default.sk SO.ct1 BV.ks).
 qed.
 
 (* The reduction's oracles terminate, and they leave those values alone. *)
-lemma so_r1_pres (P : skey -> ctxt -> word -> bool) :
+lemma so_r1_pres (P : msk -> mct -> word -> bool) :
   phoare[SO(M, KSa, KEM.O_CCA2_Default(K)).r1 :
     P KEM.O_CCA2_Default.sk SO.ct1 BV.ks
     ==> P KEM.O_CCA2_Default.sk SO.ct1 BV.ks] = 1%r.
@@ -613,16 +661,17 @@ proc; inline *; sp; if; last by auto.
 sp; if.
 + sp; if; last by auto.
   sp; if; last by auto.
-  by auto => />; smt(enc_ok_ll).
+  sp; if; last by auto.
+  by inline *; auto => />; smt(enc_ok_ll dkg_ll).
 seq 4 : (P KEM.O_CCA2_Default.sk SO.ct1 BV.ks) => //;
   [by auto | | by hoare; auto => /> /#].
 sp; if; last by auto.
 sp; if; last by auto.
 sp; if; last by auto.
-by auto => />; smt(enc_ok_ll).
+by inline *; auto => />; smt(enc_ok_ll dkg_ll).
 qed.
 
-lemma so_r3_pres (P : skey -> ctxt -> word -> bool) :
+lemma so_r3_pres (P : msk -> mct -> word -> bool) :
   phoare[SO(M, KSa, KEM.O_CCA2_Default(K)).r3 :
     P KEM.O_CCA2_Default.sk SO.ct1 BV.ks
     ==> P KEM.O_CCA2_Default.sk SO.ct1 BV.ks] = 1%r.
@@ -631,16 +680,16 @@ proc; inline *; sp; if; last by auto.
 sp; if; last by auto.
 sp; if; last by auto.
 sp; if; last by auto.
-by auto => />; smt(enc_ok_ll).
+by inline *; auto => />; smt(enc_ok_ll dkg_ll).
 qed.
 
-lemma so_i2_pres (P : skey -> ctxt -> word -> bool) :
+lemma so_i2_pres (P : msk -> mct -> word -> bool) :
   phoare[SO(M, KSa, KEM.O_CCA2_Default(K)).i2 :
     P KEM.O_CCA2_Default.sk SO.ct1 BV.ks
     ==> P KEM.O_CCA2_Default.sk SO.ct1 BV.ks] = 1%r.
 proof. by proc; inline *; auto. qed.
 
-lemma so_i4_pres (P : skey -> ctxt -> word -> bool) :
+lemma so_i4_pres (P : msk -> mct -> word -> bool) :
   phoare[SO(M, KSa, KEM.O_CCA2_Default(K)).i4 :
     P KEM.O_CCA2_Default.sk SO.ct1 BV.ks
     ==> P KEM.O_CCA2_Default.sk SO.ct1 BV.ks] = 1%r.
@@ -654,7 +703,7 @@ call (pick_pres P); wp; sp.
 by if; auto => />; smt(dword_ll).
 qed.
 
-lemma so_test_pres (P : skey -> ctxt -> word -> bool) :
+lemma so_test_pres (P : msk -> mct -> word -> bool) :
   phoare[SO(M, KSa, KEM.O_CCA2_Default(K)).test :
     P KEM.O_CCA2_Default.sk SO.ct1 BV.ks
     ==> P KEM.O_CCA2_Default.sk SO.ct1 BV.ks] = 1%r.
@@ -662,7 +711,7 @@ proof. by proc. qed.
 
 (* So the adversary, run by the reduction, terminates and leaves them
    alone too. *)
-lemma A_pres (P : skey -> ctxt -> word -> bool) :
+lemma A_pres (P : msk -> mct -> word -> bool) :
   phoare[A(SO(M, KSa, KEM.O_CCA2_Default(K))).run :
     P KEM.O_CCA2_Default.sk SO.ct1 BV.ks
     ==> P KEM.O_CCA2_Default.sk SO.ct1 BV.ks] = 1%r.
@@ -687,32 +736,26 @@ proof.
 proc; inline *.
 wp.
 call (_: dec KEM.O_CCA2_Default.sk SO.ct1 <> Some BV.ks,
-  ={glob M} /\
-  HS.skR{1} = KEM.O_CCA2_Default.sk{2} /\
-  KEM.O_CCA2_Default.c'{2} = SO.ct1{2} /\
-  hkdf ck0 (Some BV.ks{2}) = (KV.ck1{2}, KV.tk1{2}) /\
-  HS.skI{1} = SO.skI{2} /\ HS.esk{1} = SO.esk{2} /\ HS.pkI{1} = SO.pkI{2} /\
-  HS.hR{1} = SO.hR{2} /\ HS.ih{1} = SO.ih{2} /\ HS.itk{1} = SO.itk{2} /\
-  HS.ist{1} = SO.ist{2} /\ HS.key{1} = SO.key{2} /\ HS.rh{1} = SO.rh{2} /\
-  HS.rtk{1} = SO.rtk{2} /\ HS.rst{1} = SO.rst{2} /\
-  (SO.ist{2} = 0 => HS.ick{1} = KV.ck1{2}) /\
-  (SO.ist{2} = 1 => HS.ick{1} = (hkdf KV.ck1{2} (Some SO.ix2{2})).`1) /\
-  (SO.rst{2} = 1 =>
-     HS.rck{1} = if SO.rhon{2} then (hkdf KV.ck1{2} (Some SO.rx2{2})).`1
-                 else SO.rck{2}) /\
-  ((SO.ist{2} = 0 \/ SO.ist{2} = 1) => !KV.fdone{2})).
+  ={glob M} /\ KV.k{2} = BV.ks{2} /\
+  rel false HS.skR{1} HS.skI{1} HS.esk{1} HS.pkI{1} HS.hR{1} HS.ih{1} HS.itk{1}
+    HS.ist{1} HS.key{1} HS.rh{1} HS.rtk{1} HS.rst{1} HS.ick{1} HS.rck{1}
+    KEM.O_CCA2_Default.sk{2} KEM.O_CCA2_Default.c'{2} KV.k{2} KV.fdone{2}
+    SO.dskR{2} SO.ct1{2} SO.skI{2} SO.esk{2} SO.pkI{2} SO.hR{2} SO.ih{2}
+    SO.itk{2} SO.ist{2} SO.key{2} SO.rh{2} SO.rtk{2} SO.rst{2} SO.iz{2}
+    SO.ix2{2} SO.rhon{2} SO.rz{2} SO.rx2{2} SO.rck{2}).
 + exact A_ll.
 (* r1 *)
 + proc; sp.
   if; first by move=> />.
   - sp.
-    case (m{2}.`2 = SO.ct1{2}).
+    case (m{2}.`2.`1 = SO.ct1{2}).
     + rcondt{2} 1; first by auto.
-      rcondt{1} 1; first by auto => /> /#.
       inline *; sp.
       if; first by move=> /> /#.
-      * sp; if; first by move=> />.
-        + by auto => /> /#.
+      * sp; if; first by move=> /> /#.
+        + sp; if; first by move=> />.
+          - by wp; rnd; rnd; auto => /> /#.
+          by auto => /> /#.
         by auto => /> /#.
       by auto => /> /#.
     rcondf{2} 1; first by auto.
@@ -722,7 +765,7 @@ call (_: dec KEM.O_CCA2_Default.sk SO.ct1 <> Some BV.ks,
     if; first by move=> /> /#.
     + sp; if; first by move=> /> /#.
       * sp; if; first by move=> />.
-        + by auto => /> /#.
+        + by wp; rnd; rnd; auto => /> /#.
         by auto => /> /#.
       by auto => /> /#.
     by auto => /> /#.
@@ -762,10 +805,11 @@ call (_: dec KEM.O_CCA2_Default.sk SO.ct1 <> Some BV.ks,
 + by move=> &2 _; exact hs_i4_ll.
 + by move=> &1; exact (so_i4_pres (fun sk c k => dec sk c <> Some k)).
 (* test *)
-+ by proc; auto.
++ by proc; auto => /> /#.
 + by move=> &2 _; exact hs_test_ll.
 + by move=> &1; exact (so_test_pres (fun sk c k => dec sk c <> Some k)).
-wp; rnd; rnd; wp; rnd{2}; wp; rnd; wp; rnd; auto => />.
+swap{2} 20 -16.
+wp; rnd; rnd; wp; rnd; rnd; wp; rnd; wp; rnd{2}; wp; rnd; wp; rnd; wp; rnd; auto => />.
 smt().
 qed.
 
@@ -778,8 +822,8 @@ proof.
 apply (StdOrder.RealOrder.ler_trans Pr[CorrX.main() @ &m : !res]); last first.
 + exact (corrX_le &m).
 byequiv => //; proc; inline *.
-seq 41 11 : (dec KEM.O_CCA2_Default.sk{1} SO.ct1{1} <> Some BV.ks{1} => !b{2}).
-+ by wp; rnd; rnd; wp; rnd{1}; wp; rnd; wp; rnd; auto => />.
+seq 52 17 : (dec KEM.O_CCA2_Default.sk{1} SO.ct1{1} <> Some BV.ks{1} => !b{2}).
++ by wp; rnd; rnd; wp; rnd; rnd; rnd; rnd; wp; rnd{1}; wp; rnd; wp; rnd; auto => />.
 exists* KEM.O_CCA2_Default.sk{1}, SO.ct1{1}, BV.ks{1}; elim* => v1 v2 v3.
 wp; call{1} (A_pres (fun sk c k => sk = v1 /\ c = v2 /\ k = v3)).
 by auto.
@@ -819,10 +863,10 @@ lemma initiator_key_secrecy_delta &m :
     - Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RealKey, A)).main(true) @ &m : res]|
   + `|Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(false) @ &m : res]
     - Pr[IND.IND_CCA_P(K, KEM.O_CCA2_Default, B(RandKey, A)).main(true) @ &m : res]|
-  + `|Pr[ExtReal(CA(DP(RealKey, A))).main() @ &m : res]
-    - Pr[ExtIdeal(CA(DP(RealKey, A))).main() @ &m : res]|
-  + `|Pr[ExtReal(CA(DP(RandKey, A))).main() @ &m : res]
-    - Pr[ExtIdeal(CA(DP(RandKey, A))).main() @ &m : res]|
+  + `|Pr[IkmGame(IkmReal, CA(DP(RealKey, A))).main() @ &m : res]
+    - Pr[IkmGame(IkmIdeal, CA(DP(RealKey, A))).main() @ &m : res]|
+  + `|Pr[IkmGame(IkmReal, CA(DP(RandKey, A))).main() @ &m : res]
+    - Pr[IkmGame(IkmIdeal, CA(DP(RandKey, A))).main() @ &m : res]|
   + `|Pr[MuGame(MuReal, CB(DP(RealKey, A))).main() @ &m : res]
     - Pr[MuGame(MuIdeal, CB(DP(RealKey, A))).main() @ &m : res]|
   + `|Pr[MuGame(MuReal, CB(DP(RandKey, A))).main() @ &m : res]

@@ -2,8 +2,6 @@ package pqnoise
 
 import (
 	"testing"
-
-	"github.com/roasbeef/pq-sphinx/kem"
 )
 
 // FuzzRecvActOne feeds arbitrary bytes to a responder's act one reader. It
@@ -11,7 +9,7 @@ import (
 // responder's static key and a tag only the encapsulating party can make.
 // The seed corpus holds an honest act and corruptions of it.
 func FuzzRecvActOne(f *testing.F) {
-	p := newPair(f, kem.Secp256k1MLKEM768, "fuzz act one")
+	p := newPair(f, secp256k1MLKEM768, "fuzz act one")
 	honest := p.genAct(f, 1)
 
 	f.Add(honest)
@@ -37,7 +35,7 @@ func FuzzRecvActOne(f *testing.F) {
 // after three honest acts. It must not panic and must reject anything but
 // the honest act.
 func FuzzRecvActFour(f *testing.F) {
-	p := newPair(f, kem.MLKEM768, "fuzz act four")
+	p := newPair(f, mlkem768, "fuzz act four")
 	p.runActs(f, 3)
 	honest := p.genAct(f, 4)
 

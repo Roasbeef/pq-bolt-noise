@@ -68,12 +68,21 @@ of the protocol name, so each suite derives its own keys.
 
 ## The KEM is a parameter
 
-The KEM is a `kem.Scheme` from
+The KEM is a parameter, and this package never names a scheme or branches
+on one. The handshake takes its own `KEM` interface: a `kem.Scheme` from
 [pq-sphinx](https://github.com/Roasbeef/pq-sphinx), the interface its onion
-uses, and this package never names a scheme or branches on one. ML-KEM,
-Kaiburr and the hybrids over secp256k1, secp384k1 and P-521 all work with
-no change here. One KEM serves for ephemeral and static keys and must be
-IND-CCA.
+uses, with a shared secret of any fixed length. `FromScheme` adapts any
+`kem.Scheme`, so ML-KEM, Kaiburr and pq-sphinx's hybrids over secp256k1,
+secp384k1 and P-521 all work with no change here. The `hybrid` package adds
+the Noise ML-KEM draft's own hybrids, `ML-KEM-768+P521packed` and
+`ML-KEM-1024+P521packed`: ML-KEM first, then P-521 through
+[libp521](https://github.com/Roasbeef/libp521), with keys, ciphertexts and
+secrets concatenated. Points use libp521's packed 66 bytes, which keep the
+parity of y, where the draft sends x alone, so the names differ from the
+draft's ([ADR-003](docs/adr/003-draft-hybrids-packed-p521.md)). One KEM serves
+for ephemeral and static keys and must be IND-CCA; for a draft-format hybrid,
+whose concatenated secret is not IND-CCA by itself, that requirement falls on
+its ML-KEM half, as the spec's security considerations explain.
 
 ## Sizes
 
@@ -98,7 +107,7 @@ four acts total 5,732 bytes against BOLT 8's 166.
 ## Use
 
 ```go
-params, _ := pqnoise.NewParams(1, kem.MLKEM768)
+params, _ := pqnoise.NewParams(1, pqnoise.FromScheme(kem.MLKEM768))
 
 initiator, _ := pqnoise.NewMachine(params, true, initKey, respKey.Public(), rand.Reader)
 responder, _ := pqnoise.NewMachine(params, false, respKey, nil, rand.Reader)
@@ -136,8 +145,11 @@ Checked by tests that run in `make check`:
   forged acts built over a skipped secret, an initiator claiming a key it
   does not hold, the largest message, and key rotation on both ends.
 - BOLT 8's message encryption test vectors, through the same code.
-- `testdata/vectors.json` for ML-KEM-768 and two hybrids, reproduced by
+- `testdata/vectors.json` for ML-KEM-768 and three hybrids, reproduced by
   `TestVectors`.
+- Four of the Noise ML-KEM draft's own X1Kmlkem vectors, two of them
+  ML-KEM+P-521 hybrids, reproduced by a second implementation of the
+  pattern, which the package must then agree with for every scheme.
 - Each input check was removed in turn to confirm that a test fails, with
   one exception listed in [the handoff](docs/next.md).
 - Coverage of the package is 99.7% of statements (`go test -cover`).
@@ -167,10 +179,14 @@ split and transport encryption are also checked against
 Proven in EasyCrypt ([the EasyCrypt proof](docs/formal/easycrypt/README.md)),
 computationally and for classical adversaries only: with one initiator and
 one responder session, the initiator's transport keys at acceptance cannot
-be told from random while the responder's static key is secret, under the
-KEM's IND-CCA security and two assumptions on HKDF. It says nothing about
-authentication, forward secrecy, the responder's keys or more than one
-session, and it does not cover the hybrid suites as stated. It stops at the
+be told from random while the responder's static ML-KEM key is secret, under
+ML-KEM's IND-CCA security and two assumptions on HKDF. The KEM is modelled as
+the draft's hybrid with the responder's Diffie-Hellman key given to the
+adversary, so the P-521 half adds nothing to the result, and ML-KEM alone is
+argued to be a special case. It says nothing about authentication, forward
+secrecy, the responder's keys or more than one session, and its delta form
+assumes P-521 key generation never fails, which it does with probability
+below 2^-262. It stops at the
 initiator's acceptance: the responder may send transport messages with act
 four, so the statement is about the keys before anything has been encrypted
 under them, and is not a statement about the channel.

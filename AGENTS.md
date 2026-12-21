@@ -3,7 +3,7 @@
 pq-bolt-noise is the BOLT 8 transport handshake with its three
 Diffie-Hellman steps replaced by KEM operations: the X1Kmlkem pattern of the
 Noise ML-KEM draft (pqXK in Post Quantum Noise) in four acts, written against
-pq-sphinx's `kem.Scheme` so that the KEM can be swapped. This file is the schema for the documentation and
+a KEM interface that wraps pq-sphinx's `kem.Scheme`, so that the KEM can be swapped. This file is the schema for the documentation and
 the rules for the code. Read it before changing either. It follows the
 conventions of the sibling repository pq-sphinx, including its wiki.
 
@@ -21,6 +21,7 @@ README.md            Short entry point for humans.
 AGENTS.md            This file.
 *.go                 Package pqnoise: the handshake and transport machine.
 cmd/actsize/         Prints the act size table.
+hybrid/              The Noise draft's ML-KEM+P-521 hybrids (ADR-003).
 testdata/            Test vectors.
 scripts/             The doc check.
 docs/
@@ -116,8 +117,10 @@ identifier has a doc comment, and every file's package or type comments
 explain why the boundary exists.
 
 The root package must not import a concrete KEM or branch on which scheme
-is in use. It takes a `kem.Scheme`. Scheme code lives in pq-sphinx's `kem`
-package, which this module imports and does not copy.
+is in use. It takes its own `KEM` interface, which `FromScheme` fills from
+any pq-sphinx `kem.Scheme`. Scheme code lives in pq-sphinx's `kem` package,
+which this module imports and does not copy, and in `hybrid/`, which holds
+the Noise ML-KEM draft's hybrids built on pq-sphinx's ML-KEM and libp521.
 
 The symmetric layer (`cipher.go`, `transport.go`) is BOLT 8's, byte for
 byte, and `TestBolt8TransportVectors` holds it to BOLT 8's vectors. Change

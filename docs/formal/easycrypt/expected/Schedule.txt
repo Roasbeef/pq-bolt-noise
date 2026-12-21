@@ -1,11 +1,12 @@
 * In [lemmas or axioms]:
 
 lemma ks_bound:
-  forall (D(S : KS) <: KSDist{-MuReal, -MuIdeal, -KV}) &m,
+  forall (D(S : KS) <: KSDist{-IkmReal, -IkmIdeal, -MuReal, -MuIdeal, -KV})
+    &m,
     `|Pr[KSG(Init0, KSa, D).main() @ &m : res] -
       Pr[KSG(Init4, KS4, D).main() @ &m : res]| <=
-    `|Pr[ExtReal(CA(D)).main() @ &m : res] -
-      Pr[ExtIdeal(CA(D)).main() @ &m : res]| +
+    `|Pr[IkmGame(IkmReal, CA(D)).main() @ &m : res] -
+      Pr[IkmGame(IkmIdeal, CA(D)).main() @ &m : res]| +
     `|Pr[MuGame(MuReal, CB(D)).main() @ &m : res] -
       Pr[MuGame(MuIdeal, CB(D)).main() @ &m : res]| +
     `|Pr[MuGame(MuReal, CC(D)).main() @ &m : res] -

@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/roasbeef/pq-sphinx/kem"
+	"github.com/roasbeef/pq-bolt-noise/hybrid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -100,15 +100,16 @@ type vector struct {
 // vectorSpecs are the inputs the vectors are generated from.
 var vectorSpecs = []struct {
 	name   string
-	scheme kem.Scheme
+	scheme KEM
 }{
-	{name: "ML-KEM-768", scheme: kem.MLKEM768},
-	{name: "DHKEM-secp384k1+ML-KEM-768", scheme: kem.Secp384k1MLKEM768},
-	{name: "DHKEM-P521+ML-KEM-768", scheme: kem.P521MLKEM768},
+	{name: "ML-KEM-768", scheme: mlkem768},
+	{name: "DHKEM-secp384k1+ML-KEM-768", scheme: secp384k1MLKEM768},
+	{name: "DHKEM-P521+ML-KEM-768", scheme: p521MLKEM768},
+	{name: "ML-KEM-768+P521packed", scheme: hybrid.MLKEM768P521},
 }
 
 // generateVector runs a handshake from the given inputs and records it.
-func generateVector(t *testing.T, name string, s kem.Scheme, version byte,
+func generateVector(t *testing.T, name string, s KEM, version byte,
 	initSeed, respSeed, initRand, respRand []byte) vector {
 
 	t.Helper()
@@ -244,7 +245,7 @@ func TestVectors(t *testing.T) {
 
 	for _, want := range vs {
 		t.Run(want.Name, func(t *testing.T) {
-			s, ok := kem.ByName(want.KEM)
+			s, ok := kemByName(want.KEM)
 			require.True(t, ok, "unknown KEM %q", want.KEM)
 
 			got := generateVector(t, want.Name, s, want.Version,

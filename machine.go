@@ -258,7 +258,7 @@ func (m *Machine) decapsulate(sk kem.PrivateKey, ct []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	return ss[:], nil
+	return ss, nil
 }
 
 // GenActOne builds act one: a fresh ephemeral public key, then a ciphertext
@@ -282,7 +282,7 @@ func (m *Machine) genActOne() ([]byte, error) {
 	scheme := m.params.scheme
 
 	// e
-	ephemeralKey, err := kem.GenerateKey(scheme, m.rand)
+	ephemeralKey, err := generateKey(scheme, m.rand)
 	if err != nil {
 		return nil, fmt.Errorf("act one: %w", err)
 	}
@@ -290,12 +290,12 @@ func (m *Machine) genActOne() ([]byte, error) {
 	m.mixHash(ephemeral)
 
 	// skem
-	ct, ss, err := kem.Encapsulate(scheme, m.rand, m.remoteStatic)
+	ct, ss, err := encapsulate(scheme, m.rand, m.remoteStatic)
 	if err != nil {
 		return nil, fmt.Errorf("act one: %w", err)
 	}
 	m.mixHash(ct)
-	m.mixKey(ss[:])
+	m.mixKey(ss)
 	m.localEphemeral = ephemeralKey
 
 	tag := m.encryptAndHash(nil)
@@ -376,14 +376,12 @@ func (m *Machine) GenActTwo() ([]byte, error) {
 // genActTwo does the work of GenActTwo.
 func (m *Machine) genActTwo() ([]byte, error) {
 	// ekem
-	ct, ss, err := kem.Encapsulate(
-		m.params.scheme, m.rand, m.remoteEphemeral,
-	)
+	ct, ss, err := encapsulate(m.params.scheme, m.rand, m.remoteEphemeral)
 	if err != nil {
 		return nil, fmt.Errorf("act two: %w", err)
 	}
 	m.mixHash(ct)
-	m.mixKey(ss[:])
+	m.mixKey(ss)
 	m.remoteEphemeral = nil
 
 	tag := m.encryptAndHash(nil)
@@ -515,9 +513,7 @@ func (m *Machine) GenActFour() ([]byte, error) {
 // genActFour does the work of GenActFour.
 func (m *Machine) genActFour() ([]byte, error) {
 	// skem
-	ct, ss, err := kem.Encapsulate(
-		m.params.scheme, m.rand, m.remoteStatic,
-	)
+	ct, ss, err := encapsulate(m.params.scheme, m.rand, m.remoteStatic)
 	if err != nil {
 		return nil, fmt.Errorf("act four: %w", err)
 	}
@@ -525,7 +521,7 @@ func (m *Machine) genActFour() ([]byte, error) {
 	act := make([]byte, 0, m.params.ActFourSize())
 	act = append(act, m.params.version)
 	act = append(act, m.encryptAndHash(ct)...)
-	m.mixKey(ss[:])
+	m.mixKey(ss)
 	act = append(act, m.encryptAndHash(nil)...)
 
 	m.recvCipher, m.sendCipher = m.split()

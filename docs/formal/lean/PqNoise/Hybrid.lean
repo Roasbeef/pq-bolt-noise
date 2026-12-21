@@ -3,10 +3,13 @@ import PqNoise.Correctness
 /-!
 # Hybrid KEMs
 
-The Go code's hybrids (`kem.NewHybrid` in pq-sphinx) pair a Diffie-Hellman
-KEM with ML-KEM: keys, seeds and ciphertexts are the first scheme's followed
-by the second's, and the shared secret is a combiner of both halves' secrets
-and the joint ciphertext. This file builds that hybrid over this project's
+The Go code has two kinds of hybrid. pq-sphinx's (`kem.NewHybrid`) pair a
+Diffie-Hellman KEM with ML-KEM: keys, seeds and ciphertexts are the first
+scheme's followed by the second's, and the shared secret is a combiner of
+both halves' secrets and the joint ciphertext. The `hybrid` package of this
+repository follows the Noise ML-KEM draft: ML-KEM first, and the shared
+secret is the two secrets concatenated, which is `concatComb` below. Both are
+`hybrid` with a different first half and combiner. This file builds that hybrid over this project's
 `KEM`, which adds public key encoding and parsing to pq-sphinx's, so that the
 correctness theorem applies to every scheme shape the Go vectors use: a
 single KEM, and a hybrid of two.
@@ -21,6 +24,10 @@ halves are perfectly correct, `hybridCorrect` makes the hybrid a
 -/
 
 namespace PqNoise
+
+/-- The Noise ML-KEM draft's combiner: the two secrets concatenated. The
+ciphertext is not an input, since the handshake hashes it before MixKey. -/
+def concatComb : Bytes → Bytes → Bytes → Bytes := fun s1 s2 _ => s1 ++ s2
 
 /-- The hybrid of two KEMs under the combiner `comb`. -/
 def hybrid (A B : KEM) (comb : Bytes → Bytes → Bytes → Bytes) : KEM where

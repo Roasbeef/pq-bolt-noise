@@ -5,7 +5,6 @@ import (
 	"io"
 	"testing"
 
-	"github.com/roasbeef/pq-sphinx/kem"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,7 +47,7 @@ func TestSEECReader(t *testing.T) {
 	require.ErrorIs(t, err, errFail)
 
 	// A handshake in which both ends draw through SEEC.
-	p := newPair(t, kem.MLKEM768, "seec")
+	p := newPair(t, mlkem768, "seec")
 	p.initiator.rand = NewSEECReader(k1, shake([]byte("i")))
 	p.responder.rand = NewSEECReader(k2, shake([]byte("r")))
 	p.runActs(t, 4)

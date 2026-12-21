@@ -12,7 +12,7 @@ import (
 // Example runs the four acts and one message each way. The README's usage
 // snippet is this function with the error checks folded away.
 func Example() {
-	params, _ := pqnoise.NewParams(1, kem.MLKEM768)
+	params, _ := pqnoise.NewParams(1, pqnoise.FromScheme(kem.MLKEM768))
 
 	// Each node has a static KEM key. The initiator knows the
 	// responder's public key in advance.

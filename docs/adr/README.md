@@ -15,3 +15,6 @@ what follows from it, and what was considered and not done.
   and not XK with the hybrid forward secrecy extension.
 - [002](002-noise-draft-x1kmlkem.md): act one is `e, skem` and the protocol
   name is `Noise_X1Kmlkem_...`, as in the Noise ML-KEM draft.
+- [003](003-draft-hybrids-packed-p521.md): hybrids follow the Noise ML-KEM
+  draft's format with libp521's packed P-521 points, behind a `KEM`
+  interface of this repository with byte-slice secrets.

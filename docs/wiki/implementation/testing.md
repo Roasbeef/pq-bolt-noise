@@ -2,7 +2,7 @@
 title: Testing
 type: implementation
 updated: 2026-12-21
-sources: [draft_test.go, docs/next.md, README.md, machine_test.go, transport_test.go, vectors_test.go, fuzz_test.go, seec_test.go, example_test.go, testdata/vectors.json]
+sources: [docs/adr/003-draft-hybrids-packed-p521.md, draft_test.go, docs/next.md, README.md, machine_test.go, transport_test.go, vectors_test.go, fuzz_test.go, seec_test.go, example_test.go, testdata/vectors.json]
 ---
 
 # Testing
@@ -18,14 +18,16 @@ own type (stated in the handoff).
 
 | Tests | What they establish |
 |---|---|
-| `TestHandshakeAllSchemes`, `TestDeterministic` | Both ends derive the same keys and hashes for all 14 schemes in `kem.All()`, the acts have the spec's lengths, messages flow both ways. |
+| `TestHandshakeAllSchemes`, `TestDeterministic` | Both ends derive the same keys and hashes for all 16 schemes, the 14 of `kem.All()` and the 2 of `hybrid.All()`, the acts have the spec's lengths, messages flow both ways. |
 | `TestBitFlipProperty`, `TestBitFlipFields`, `TestBitFlipExhaustive` | A flipped bit anywhere in an act is rejected: every bit of every act for DHKEM-secp256k1, the first and last bit of every field for three schemes, random bits by a property test. The tags are 16 bytes in acts of thousands, which is why the field edges are flipped; keep `TestBitFlipFields` in step when a field is added. |
 | `TestWrongResponderStatic`, `TestMismatchedParams`, `TestActLengths`, `TestOutOfOrder`, `TestNewMachineErrors` | Wrong static key, wrong version or protocol name, truncated and overlong acts, out-of-order and repeated calls, bad constructor input. |
 | `TestRemoteStaticGate`, `TestInitiatorImpersonation`, `TestBadKeyWithValidTag`, `TestActThreeStaticTagChecked` | The [initiator is not authenticated](../concepts/four-acts-and-initiator-authentication.md) until its first transport message, and a forged act built over a skipped secret fails. |
 | `TestExplicitRejectionIsAuth`, `TestDecapFailureNotSkipped`, `TestRandomnessFailure` | [Decapsulation failures](../concepts/kem-requirements.md) surface as `ErrAuth` and are never skipped. |
 | `TestBolt8TransportVectors` | The symmetric layer reproduces BOLT 8's message encryption vectors. |
 | `TestMaxMessage`, `TestKeyRotation`, `TestTamperedMessage`, `TestReadBodyChecks`, `TestIOErrors` | The largest message, rotation on both ends, and transport error paths. |
-| `TestReferenceMatchesDraftVectors`, `TestMachineMatchesReference` | A second implementation of the pattern in `draft_test.go`, which shares only the KEM with the package, reproduces two published X1Kmlkem vectors of the [Noise ML-KEM draft](../sources/noise-mlkem-draft.md) (ML-KEM-768 with ChaChaPoly, ML-KEM-1024 with AESGCM, both BLAKE2s). The package then has to produce its acts, hash and transport keys for all 14 schemes. |
+| `TestReferenceMatchesDraftVectors`, `TestMachineMatchesReference` | A second implementation of the pattern in `draft_test.go`, which shares only the KEM with the package, reproduces four published X1Kmlkem vectors of the [Noise ML-KEM draft](../sources/noise-mlkem-draft.md): ML-KEM-768 with ChaChaPoly and BLAKE2s, ML-KEM-1024 with AESGCM and BLAKE2s, MLKEM768+P521 with AESGCM and BLAKE2s, and MLKEM1024+P521 with AESGCM and SHA256. The two hybrids run through the `hybrid` package over a test-only x-only P-521 (`xOnlyP521`), so they check the order of the halves and the concatenation. The package then has to produce its acts, hash and transport keys for all 16 schemes. |
+| `hybrid` package tests | Round trip and layout of both hybrids (each half equals ML-KEM's or P-521's own output), the names, that a flipped parity bit changes the secret, that a set spare bit, an x not below p and an off-curve x are refused as a public key half (`ErrPublicKey`) and as a ciphertext half (`ErrCiphertext`), a bad ML-KEM half, every length and key type check, and zero or out-of-range P-521 scalars. 93.9% of statements. |
+| `TestFromScheme` | The `kem.Scheme` adapter: nil gives nil, which `NewParams` refuses, and errors pass through. |
 | `TestProtocolName` | The names of the plain ML-KEM suites are the draft's, and no two schemes share a name. |
 | `TestVectors` | Regenerates every field of `testdata/vectors.json` from the inputs the file records. |
 | `TestSEECReader` | The [SEEC](../concepts/seec.md) reader's behavior. |
@@ -34,14 +36,14 @@ own type (stated in the handoff).
 ## Vectors
 
 `testdata/vectors.json` holds one handshake each for ML-KEM-768,
-DHKEM-secp384k1+ML-KEM-768 and DHKEM-P521+ML-KEM-768: the seeds, keys, `ck`
+DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768 and ML-KEM-768+P521packed: the seeds, keys, `ck`
 and `h` after each act, the four acts, both transport keys, and messages that
 cross both key rotations (messages 0, 1, 500, 501, 1000 and 1001 of 1,002).
 The vectors are self-generated. They catch regressions, not a shared
 misreading of the spec, and no independent implementation has consumed them.
 The draft's vectors narrow that gap for the pattern and the key schedule: they
 were made by others. They do not cover the version byte, the prologue
-`lightning`, or the hybrids.
+`lightning`, pq-sphinx's hybrids, or the parity bit of packed P-521.
 
 ## Mutation check
 
