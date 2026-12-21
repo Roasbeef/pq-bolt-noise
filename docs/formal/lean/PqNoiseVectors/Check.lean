@@ -7,7 +7,7 @@ import PqNoise
 
 Each `#guard` runs a function of the model on the real SHA-256, HKDF-SHA256
 and ChaCha20-Poly1305 of the harness and compares the result with
-`testdata/vectors.json`, for all three vectors. The build fails on any
+`testdata/vectors.json`, for all four vectors. The build fails on any
 mismatch.
 
 What is checked, per vector:
@@ -147,7 +147,7 @@ def checkAeadTamper : Bool :=
 #guard checkHkdf
 #guard checkAead
 #guard checkAeadTamper
-#guard vectors.length == 3
+#guard vectors.length == 4
 #guard vectors.all checkInit
 #guard vectors.all checkActs
 #guard vectors.all checkTranscript
