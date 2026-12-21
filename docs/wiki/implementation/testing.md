@@ -1,13 +1,15 @@
 ---
 title: Testing
 type: implementation
-updated: 2026-12-07
-sources: [docs/next.md, README.md, machine_test.go, transport_test.go, vectors_test.go, fuzz_test.go, seec_test.go, example_test.go, testdata/vectors.json]
+updated: 2026-12-21
+sources: [draft_test.go, docs/next.md, README.md, machine_test.go, transport_test.go, vectors_test.go, fuzz_test.go, seec_test.go, example_test.go, testdata/vectors.json]
 ---
 
 # Testing
 
-All of this was run on 2026-12-07 unless noted. `make check` passes, with
+All of this was run on 2026-12-07 unless noted, and the tests again on
+2026-12-21 after act one's fields were swapped, with the fuzz targets and the mutations
+of act one's reader, but not the full mutation pass. `make check` passes, with
 coverage at 99.7% of statements. The one uncovered branch is a non-ciphertext
 error from `Decapsulate`, which no implemented scheme returns for a key of its
 own type (stated in the handoff).
@@ -23,6 +25,8 @@ own type (stated in the handoff).
 | `TestExplicitRejectionIsAuth`, `TestDecapFailureNotSkipped`, `TestRandomnessFailure` | [Decapsulation failures](../concepts/kem-requirements.md) surface as `ErrAuth` and are never skipped. |
 | `TestBolt8TransportVectors` | The symmetric layer reproduces BOLT 8's message encryption vectors. |
 | `TestMaxMessage`, `TestKeyRotation`, `TestTamperedMessage`, `TestReadBodyChecks`, `TestIOErrors` | The largest message, rotation on both ends, and transport error paths. |
+| `TestReferenceMatchesDraftVectors`, `TestMachineMatchesReference` | A second implementation of the pattern in `draft_test.go`, which shares only the KEM with the package, reproduces two published X1Kmlkem vectors of the [Noise ML-KEM draft](../sources/noise-mlkem-draft.md) (ML-KEM-768 with ChaChaPoly, ML-KEM-1024 with AESGCM, both BLAKE2s). The package then has to produce its acts, hash and transport keys for all 14 schemes. |
+| `TestProtocolName` | The names of the plain ML-KEM suites are the draft's, and no two schemes share a name. |
 | `TestVectors` | Regenerates every field of `testdata/vectors.json` from the inputs the file records. |
 | `TestSEECReader` | The [SEEC](../concepts/seec.md) reader's behavior. |
 | `FuzzRecvActOne`, `FuzzRecvActFour` | Neither reader panics or accepts anything but the honest act. `make fuzz` ran 30 seconds each, no failure. |
@@ -35,6 +39,9 @@ and `h` after each act, the four acts, both transport keys, and messages that
 cross both key rotations (messages 0, 1, 500, 501, 1000 and 1001 of 1,002).
 The vectors are self-generated. They catch regressions, not a shared
 misreading of the spec, and no independent implementation has consumed them.
+The draft's vectors narrow that gap for the pattern and the key schedule: they
+were made by others. They do not cover the version byte, the prologue
+`lightning`, or the hybrids.
 
 ## Mutation check
 

@@ -1,14 +1,14 @@
 ---
 title: Act sizes
 type: concept
-updated: 2026-12-07
+updated: 2026-12-21
 sources: [README.md, docs/spec/pq-transport.md, docs/design.md, cmd/actsize/main.go, params.go]
 ---
 
 # Act sizes
 
 For a KEM with public key size `P` and ciphertext size `C`, the acts are
-`1+C+P+16`, `1+C+16`, `1+P+32` and `1+C+32` bytes: a version byte, the
+`1+P+C+16`, `1+C+16`, `1+P+32` and `1+C+32` bytes: a version byte, the
 contents, and a 16-byte tag, with a second tag where a field is encrypted
 (the static key in act three, the ciphertext in act four). The formulas are
 the spec's, and `Params.ActOneSize` through `Params.ActFourSize` compute

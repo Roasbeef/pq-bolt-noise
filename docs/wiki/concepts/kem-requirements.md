@@ -1,8 +1,8 @@
 ---
 title: KEM requirements and suites
 type: concept
-updated: 2026-12-07
-sources: [docs/spec/pq-transport.md, docs/design.md, docs/adr/001-pqxk-four-acts.md, params.go, machine.go]
+updated: 2026-12-21
+sources: [docs/adr/002-noise-draft-x1kmlkem.md, docs/spec/pq-transport.md, docs/design.md, docs/adr/001-pqxk-four-acts.md, params.go, machine.go]
 ---
 
 # KEM requirements and suites
@@ -29,19 +29,22 @@ this repository, not of the paper, which allows three.
 A pq-sphinx hybrid pairs a Diffie-Hellman KEM (secp256k1, secp384k1 or
 P-521) with a lattice KEM through a split-key PRF combiner. The argument that
 it holds if either half does is prose in pq-sphinx's spec, not a proof, and
-this protocol inherits it. A hybrid inside pqXK needs no extra design here
+this protocol inherits it. A hybrid in this pattern needs no extra design here
 beyond its larger sizes.
 
 ## Suites and the protocol name
 
 A suite is a version byte and a KEM (`Params`). The protocol name is
-`Noise_pqXK_<kem name>_ChaChaPoly_SHA256`, with the name as
-`kem.Scheme.Name` returns it, so two suites never derive the same keys and a
+`Noise_X1Kmlkem_<kem name>_ChaChaPoly_SHA256`, with the name as
+`kem.Scheme.Name` returns it less its hyphens, so two suites never derive the same keys and a
 peer on a different scheme fails the first tag. No suite is mandatory and no
 version byte is reserved; the vectors use version 1 as a placeholder. Whether
 a version other than 0 lets a node that speaks both protocols tell them apart
-is argued in the spec: a BOLT 8 node fails on the first byte of act one. Whether
-the `-` and `+` in KEM names fit Noise's naming rules was not checked.
+is argued in the spec: a BOLT 8 node fails on the first byte of act one. For
+ML-KEM-768 and ML-KEM-1024 the names are those of the
+[Noise ML-KEM draft](../sources/noise-mlkem-draft.md), which also uses `+` to
+join a hybrid's halves. Names for the other schemes are this repository's own;
+`TestProtocolName` checks that they are distinct.
 
 ## Failure handling
 

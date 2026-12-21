@@ -26,23 +26,25 @@ A KEM can't stand in for Diffie-Hellman token for token. Only the owner of
 a public key can decapsulate, and only the encapsulating side picks the
 secret, so each Diffie-Hellman result becomes a ciphertext that travels one
 way. [Post Quantum Noise](https://eprint.iacr.org/2022/539) gives the KEM
-form of every Noise pattern, and the form of XK is pqXK. The third result,
+form of every Noise pattern. The form of XK is X1Kmlkem in the
+[Noise ML-KEM draft](https://github.com/noiseprotocol/noise_update/blob/main/NoiseMLKEM.md),
+which this repository follows, and pqXK in the paper. The third result,
 `se`, has no direct replacement: the responder can encapsulate to the
-initiator's static key only after act three has delivered it. So pqXK has
+initiator's static key only after act three has delivered it. So the pattern has
 four messages, and this repository frames them the way BOLT 8 frames XK:
 
 ```text
-act 1  ->  version | ct to responder's static key | ephemeral pk | tag
+act 1  ->  version | ephemeral pk | ct to responder's static key | tag
 act 2  <-  version | ct to initiator's ephemeral key | tag
 act 3  ->  version | encrypted static pk of initiator | tag
 act 4  <-  version | encrypted ct to initiator's static key | tag
 ```
 
-pqXK was chosen over the alternative of keeping XK over secp256k1 and
+This pattern was chosen over the alternative of keeping XK over secp256k1 and
 adding one ephemeral KEM exchange (the Noise hybrid forward secrecy
 extension). That alternative keeps three acts and changes little on the
 wire, but it makes only confidentiality post-quantum and leaves the
-authentication of both ends on secp256k1. A hybrid KEM inside pqXK gives
+authentication of both ends on secp256k1. A hybrid KEM in this pattern gives
 the "either half holds" property to confidentiality and authentication
 alike. The reasoning is in [ADR-001](docs/adr/001-pqxk-four-acts.md). It
 leans on the doubt about secp256k1 in the
@@ -88,7 +90,7 @@ rows; the command prints 14 schemes besides BOLT 8):
 | DHKEM-secp384k1+ML-KEM-768 | 1,232 | 1,136 | 2,385 | 1,153 | 1,265 | 1,169 | 5,972 |
 | DHKEM-P521+ML-KEM-768 | 1,251 | 1,155 | 2,423 | 1,172 | 1,284 | 1,188 | 6,067 |
 
-The acts are `1+C+P+16`, `1+C+16`, `1+P+32` and `1+C+32` bytes for public
+The acts are `1+P+C+16`, `1+C+16`, `1+P+32` and `1+C+32` bytes for public
 key size `P` and ciphertext size `C`. The spec has every implemented
 scheme. A handshake happens once per connection. For ML-KEM-768 the
 four acts total 5,732 bytes against BOLT 8's 166.
@@ -179,7 +181,9 @@ Not checked:
   patterns in a computational model, but this spec departs from the
   paper's pseudocode in a few places (listed in the spec), and nobody has
   checked that the proof carries over.
-- No independent implementation has consumed the vectors.
+- No independent implementation has consumed this repository's vectors. The
+  tests do reproduce two of the Noise ML-KEM draft's vectors, with a second
+  implementation that the package is then compared with.
 - Nothing about timing. The KEM code is pq-sphinx's, which has had no
   constant-time audit, and secrets are not zeroized.
 - No `net.Conn` wrapper, listener, or interoperation with lnd.
@@ -198,8 +202,10 @@ repository.
 - [Specification](docs/spec/pq-transport.md): the draft wire format.
 - [Design draft](docs/design.md): the reasoning, with corrections after
   reading the paper.
-- [ADR-001](docs/adr/001-pqxk-four-acts.md): why pqXK in four acts, and not
+- [ADR-001](docs/adr/001-pqxk-four-acts.md): why the KEM form of XK in four acts, and not
   XK with the hybrid forward secrecy extension.
+- [ADR-002](docs/adr/002-noise-draft-x1kmlkem.md): why act one and the
+  protocol name follow the Noise ML-KEM draft.
 - [ProVerif model](docs/formal/proverif/README.md): what is and is not
   modelled, and the results.
 - [Lean model](docs/formal/lean/README.md) and

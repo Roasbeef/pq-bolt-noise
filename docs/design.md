@@ -9,7 +9,10 @@ the repository root, and recorded as a decision in
 [ADR-001](adr/001-pqxk-four-acts.md). Where this draft and the spec differ,
 the spec is right. The draft was revised on 2026-12-07 after Post Quantum
 Noise was read; [Corrections](#corrections-after-reading-the-paper) lists
-what changed.
+what changed. On 2026-12-21 the order of act one's two fields was swapped to
+`e, skem` and the pattern renamed X1Kmlkem
+([ADR-002](adr/002-noise-draft-x1kmlkem.md)); this draft keeps the paper's name
+and order.
 
 This is the transport companion to
 [pq-sphinx](https://github.com/Roasbeef/pq-sphinx). pq-sphinx replaces the

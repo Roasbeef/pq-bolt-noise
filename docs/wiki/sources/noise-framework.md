@@ -1,7 +1,7 @@
 ---
 title: "Source: the Noise Protocol Framework"
 type: source
-updated: 2026-12-07
+updated: 2026-12-21
 sources: [docs/raw/2026-12-07-noise-framework.md]
 ---
 

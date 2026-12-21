@@ -143,3 +143,33 @@ responder may send transport messages with act four, citing the EasyCrypt
 README. Checked every open issue (#1 to #14) against the open questions
 page: all have entries, and none is already decided. Left alone: the four
 rapid `.fail` files (#14), still committed. The formal gates were not run.
+
+## [2026-12-21] ingest | The Noise ML-KEM draft and the hybrid Noise post
+
+Filed pointers under `docs/raw/` and source pages for the Noise project's
+ML-KEM draft (read at `10c739fd`) and the blog post on hybrid Noise. The draft
+defines this repository's pattern as X1Kmlkem, with `e` before `skem` in the
+first message, where Post Quantum Noise has `skem, e`.
+
+## [2026-12-21] change | Act one and the protocol name follow X1Kmlkem
+
+Act one is now `version || e || ct || tag` and the protocol name
+`Noise_X1Kmlkem_<kem>_ChaChaPoly_SHA256`, the KEM's name less its hyphens
+([ADR-002](adr/002-noise-draft-x1kmlkem.md), with an addendum in ADR-001). No
+size changed. `testdata/vectors.json` was regenerated on purpose. Added
+`draft_test.go` and `testdata/noise-mlkem-draft.json`: a second implementation
+of the pattern reproduces two of the draft's vectors and then agrees with the
+package for all 14 schemes.
+
+The ProVerif, Lean and EasyCrypt files were changed to the new order. Rerun on
+this date: `make proverif` (eight variants matched, 40 seconds), `make lean`,
+`make easycrypt` and `make proverif-shared-key` (ten variants matched, 591
+seconds). `make fuzz` ran 30 seconds per target with no failure. Two tests that
+build act one by hand kept passing with the old field order for the wrong
+reason and were corrected; act one's rejecting checks were then removed one at
+a time and each removal failed a test. The full mutation pass and the Lean
+"checks that bite" table were not rerun.
+Updated the spec, README, handoff, index, design draft's note and the wiki
+pages that named the pattern or the order. The open question on protocol name
+characters is settled (#10) and replaced by one on the draft's hybrid format.
+Recorded the owner's ruling that P-521 points use libp521's packed form.
