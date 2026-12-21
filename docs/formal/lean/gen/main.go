@@ -33,6 +33,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/roasbeef/pq-bolt-noise/hybrid"
 	"github.com/roasbeef/pq-sphinx/kem"
 	"golang.org/x/crypto/chacha20poly1305"
 	"golang.org/x/crypto/hkdf"
@@ -122,7 +123,7 @@ func writeVectors(w io.Writer, vs []vector) error {
 	fmt.Fprintln(w, "/-- The vectors of `testdata/vectors.json`. -/")
 	fmt.Fprintln(w, "def vectors : List Vector := [")
 	for i, v := range vs {
-		s, ok := kem.ByName(v.KEM)
+		s, ok := kemSizes(v.KEM)
 		if !ok {
 			return fmt.Errorf("unknown KEM %q", v.KEM)
 		}
@@ -267,4 +268,25 @@ func main() {
 		log.Fatal(err)
 	}
 	fmt.Fprintf(os.Stderr, "gen: %d vectors\n", len(vs))
+}
+
+// sizer is what the generator needs from a KEM.
+type sizer interface {
+	PublicKeySize() int
+	CiphertextSize() int
+}
+
+// kemSizes finds a KEM by name among pq-sphinx's schemes and the hybrid
+// package's hybrids.
+func kemSizes(name string) (sizer, bool) {
+	if s, ok := kem.ByName(name); ok {
+		return s, true
+	}
+	for _, h := range hybrid.All() {
+		if h.Name() == name {
+			return h, true
+		}
+	}
+
+	return nil, false
 }

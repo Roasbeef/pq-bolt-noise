@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	pqnoise "github.com/roasbeef/pq-bolt-noise"
+	"github.com/roasbeef/pq-bolt-noise/hybrid"
 	"github.com/roasbeef/pq-sphinx/kem"
 )
 
@@ -36,7 +37,15 @@ func main() {
 	fmt.Printf("| BOLT 8 (secp256k1 XK) | 33 | - | 50 | 50 | 66 | - "+
 		"| %d |\n", bolt8Total)
 
+	kems := make([]pqnoise.KEM, 0)
 	for _, s := range kem.All() {
+		kems = append(kems, pqnoise.FromScheme(s))
+	}
+	for _, h := range hybrid.All() {
+		kems = append(kems, h)
+	}
+
+	for _, s := range kems {
 		// The version byte does not change any size.
 		p, err := pqnoise.NewParams(0, s)
 		if err != nil {

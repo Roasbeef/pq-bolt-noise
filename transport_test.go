@@ -6,7 +6,6 @@ import (
 	"io"
 	"testing"
 
-	"github.com/roasbeef/pq-sphinx/kem"
 	"github.com/stretchr/testify/require"
 )
 
@@ -76,7 +75,7 @@ func TestBolt8TransportVectors(t *testing.T) {
 func transportPair(t *testing.T, label string) *pair {
 	t.Helper()
 
-	p := newPair(t, kem.MLKEM768, label)
+	p := newPair(t, mlkem768, label)
 	p.runActs(t, 4)
 
 	return p

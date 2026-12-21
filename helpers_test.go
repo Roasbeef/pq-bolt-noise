@@ -4,6 +4,7 @@ import (
 	"crypto/sha3"
 	"io"
 
+	"github.com/roasbeef/pq-bolt-noise/hybrid"
 	"github.com/roasbeef/pq-sphinx/kem"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +40,7 @@ func readN(t tb, r io.Reader, n int) []byte {
 }
 
 // keyFromLabel derives a static key pair deterministically from a label.
-func keyFromLabel(t tb, s kem.Scheme, label string) kem.PrivateKey {
+func keyFromLabel(t tb, s KEM, label string) kem.PrivateKey {
 	t.Helper()
 
 	sk, err := s.DeriveKeyPair(readN(t, shake([]byte(label)),
@@ -64,7 +65,7 @@ type pair struct {
 // newPair builds a pair for scheme. The label makes the keys and the
 // randomness distinct between tests that want them to differ, and equal
 // between runs.
-func newPair(t tb, s kem.Scheme, label string) *pair {
+func newPair(t tb, s KEM, label string) *pair {
 	t.Helper()
 
 	params, err := NewParams(testVersion, s)
@@ -181,4 +182,40 @@ func (p *pair) receiver(n int) *Machine {
 	}
 
 	return p.initiator
+}
+
+// The schemes the tests name, as KEMs.
+var (
+	mlkem512          = FromScheme(kem.MLKEM512)
+	mlkem768          = FromScheme(kem.MLKEM768)
+	mlkem1024         = FromScheme(kem.MLKEM1024)
+	dhkemSecp256k1    = FromScheme(kem.DHKEMSecp256k1)
+	secp256k1MLKEM768 = FromScheme(kem.Secp256k1MLKEM768)
+	secp384k1MLKEM768 = FromScheme(kem.Secp384k1MLKEM768)
+	p521MLKEM768      = FromScheme(kem.P521MLKEM768)
+)
+
+// allKEMs returns every pq-sphinx scheme and every hybrid of the hybrid
+// package.
+func allKEMs() []KEM {
+	var all []KEM
+	for _, s := range kem.All() {
+		all = append(all, FromScheme(s))
+	}
+	for _, h := range hybrid.All() {
+		all = append(all, h)
+	}
+
+	return all
+}
+
+// kemByName returns the KEM in allKEMs with the given name.
+func kemByName(name string) (KEM, bool) {
+	for _, k := range allKEMs() {
+		if k.Name() == name {
+			return k, true
+		}
+	}
+
+	return nil, false
 }

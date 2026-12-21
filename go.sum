@@ -2,6 +2,8 @@ github.com/cloudflare/circl v1.6.3 h1:9GPOhQGF9MCYUeXyMYlqTR6a5gTrgR/fBLXvUgtVcg
 github.com/cloudflare/circl v1.6.3/go.mod h1:2eXP6Qfat4O/Yhh8BznvKnJ+uzEoTQ6jVKJRn81BiS4=
 github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 h1:5RVFMOWjMyRy8cARdy79nAmgYw3hK/4HUq48LQ6Wwqo=
 github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1/go.mod h1:ZXNYxsqcloTdSy/rNShjYzMhyjf0LaoftYK0p+A3h40=
+github.com/roasbeef/libp521 v0.0.0-20261221230856-88cba2909059 h1:pdzv2NQ35AMWebXmhRbk1NZCTRTEfh4dCGsuR6UMf9k=
+github.com/roasbeef/libp521 v0.0.0-20261221230856-88cba2909059/go.mod h1:6nExxfjieepWlBaeztOJoxLmeR3r5c+PtD3Er+/At6Y=
 github.com/roasbeef/pq-sphinx v0.0.0-20261208015302-4c390a45aef8 h1:VdGukcKT+WGTgJm0ayGQTOJjWZtZypyeZwb5CatfQz4=
 github.com/roasbeef/pq-sphinx v0.0.0-20261208015302-4c390a45aef8/go.mod h1:byfvAq3lp3aYkBzpQ3iKK6U1sREjOzkn6sCNj/rNlaU=
 github.com/roasbeef/secp384k1 v0.0.0-20261205213741-9c16770ffa0e h1:yZZ8CBrg+PdLcDsLPhOABgZnKY/cvV+PXeyS3sKENhk=

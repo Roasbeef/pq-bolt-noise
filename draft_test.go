@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	p521 "github.com/roasbeef/libp521"
+	"github.com/roasbeef/pq-bolt-noise/hybrid"
 	"github.com/roasbeef/pq-sphinx/kem"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/blake2s"
@@ -46,7 +48,7 @@ type refSuite struct {
 // refInputs are one handshake's inputs. Seeds are in the order each side
 // draws them.
 type refInputs struct {
-	scheme                 kem.Scheme
+	scheme                 KEM
 	prologue               []byte
 	initStatic, respStatic kem.PrivateKey
 	ephemeralSeed          []byte
@@ -210,15 +212,17 @@ type draftVector struct {
 }
 
 // draftSuite builds the suite and the KEM a draft protocol name asks for.
-func draftSuite(t *testing.T, name string) (*refSuite, kem.Scheme) {
+func draftSuite(t *testing.T, name string) (*refSuite, KEM) {
 	t.Helper()
 
 	parts := strings.Split(name, "_")
 	require.Len(t, parts, 5)
 	require.Equal(t, "X1Kmlkem", parts[1])
 
-	schemes := map[string]kem.Scheme{
-		"MLKEM768": kem.MLKEM768, "MLKEM1024": kem.MLKEM1024,
+	schemes := map[string]KEM{
+		"MLKEM768": mlkem768, "MLKEM1024": mlkem1024,
+		"MLKEM768+P521":  hybrid.New(kem.MLKEM768, xOnlyP521{}),
+		"MLKEM1024+P521": hybrid.New(kem.MLKEM1024, xOnlyP521{}),
 	}
 	scheme, ok := schemes[parts[2]]
 	require.True(t, ok, "KEM %s", parts[2])
@@ -244,12 +248,20 @@ func draftSuite(t *testing.T, name string) (*refSuite, kem.Scheme) {
 		t.Fatalf("cipher %s", parts[3])
 	}
 
-	require.Equal(t, "BLAKE2s", parts[4])
-	s.newHash = func() hash.Hash {
-		h, err := blake2s.New256(nil)
-		require.NoError(t, err)
+	switch parts[4] {
+	case "BLAKE2s":
+		s.newHash = func() hash.Hash {
+			h, err := blake2s.New256(nil)
+			require.NoError(t, err)
 
-		return h
+			return h
+		}
+
+	case "SHA256":
+		s.newHash = sha256.New
+
+	default:
+		t.Fatalf("hash %s", parts[4])
 	}
 
 	return s, scheme
@@ -267,7 +279,7 @@ func TestReferenceMatchesDraftVectors(t *testing.T) {
 		Vectors []draftVector `json:"vectors"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &file))
-	require.Len(t, file.Vectors, 2)
+	require.Len(t, file.Vectors, 4)
 
 	unhex := func(in []string) [][]byte {
 		var out [][]byte
@@ -336,7 +348,7 @@ func TestReferenceMatchesDraftVectors(t *testing.T) {
 func TestMachineMatchesReference(t *testing.T) {
 	t.Parallel()
 
-	for _, s := range kem.All() {
+	for _, s := range allKEMs() {
 		t.Run(s.Name(), func(t *testing.T) {
 			t.Parallel()
 
@@ -387,15 +399,54 @@ func TestProtocolName(t *testing.T) {
 	t.Parallel()
 
 	require.Equal(t, "Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256",
-		ProtocolName(kem.MLKEM768))
+		ProtocolName(mlkem768))
 	require.Equal(t, "Noise_X1Kmlkem_MLKEM1024_ChaChaPoly_SHA256",
-		ProtocolName(kem.MLKEM1024))
+		ProtocolName(mlkem1024))
 
 	seen := make(map[string]string)
-	for _, s := range kem.All() {
+	for _, s := range allKEMs() {
 		name := ProtocolName(s)
 		require.Empty(t, seen[name], "%s and %s", s.Name(), seen[name])
 		seen[name] = s.Name()
 		require.Greater(t, len(name), sha256.Size)
 	}
+}
+
+// xOnlyP521 is the draft's P521: points and shared secrets are the x
+// coordinate alone. libp521's packed form is x with the parity of y in the
+// top bit, so x alone is the packed form of the point with even y, and the x
+// of a shared point is its packed form with that bit cleared. It exists so
+// that the draft's P-521 vectors check the hybrid package's layout; the
+// package itself uses hybrid.P521, which keeps the parity.
+type xOnlyP521 struct{}
+
+func (xOnlyP521) Name() string       { return "P521" }
+func (xOnlyP521) PublicKeySize() int { return p521.PubKeyBytesLenPacked }
+func (xOnlyP521) SecretKeySize() int { return p521.PrivKeyBytesLen }
+
+func (xOnlyP521) KeyPair(seed []byte) ([]byte, []byte, error) {
+	secret, pub, err := hybrid.P521.KeyPair(seed)
+	if err != nil {
+		return nil, nil, err
+	}
+	pub[0] &= 1
+
+	return secret, pub, nil
+}
+
+func (xOnlyP521) ValidPublicKey(pub []byte) bool {
+	return pub[0] < 2 && hybrid.P521.ValidPublicKey(pub)
+}
+
+func (xOnlyP521) DH(secret, pub []byte) ([]byte, error) {
+	if pub[0] > 1 {
+		return nil, kem.ErrPublicKey
+	}
+	ss, err := hybrid.P521.DH(secret, pub)
+	if err != nil {
+		return nil, err
+	}
+	ss[0] &= 1
+
+	return ss, nil
 }

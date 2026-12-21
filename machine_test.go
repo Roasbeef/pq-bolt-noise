@@ -17,7 +17,7 @@ import (
 func TestHandshakeAllSchemes(t *testing.T) {
 	t.Parallel()
 
-	for _, s := range kem.All() {
+	for _, s := range allKEMs() {
 		t.Run(s.Name(), func(t *testing.T) {
 			t.Parallel()
 
@@ -73,19 +73,19 @@ func TestHandshakeAllSchemes(t *testing.T) {
 func TestDeterministic(t *testing.T) {
 	t.Parallel()
 
-	p := newPair(t, kem.MLKEM768, "deterministic")
+	p := newPair(t, mlkem768, "deterministic")
 	first := p.runActs(t, 4)
 	p.reset(t)
 	require.Equal(t, first, p.runActs(t, 4))
 
-	q := newPair(t, kem.MLKEM768, "deterministic, other")
+	q := newPair(t, mlkem768, "deterministic, other")
 	require.NotEqual(t, first[0], q.runActs(t, 1)[0])
 }
 
 // flipSchemes are the schemes the bit flip property runs on: implicit
 // rejection, explicit rejection, and a hybrid of the two.
-var flipSchemes = []kem.Scheme{
-	kem.MLKEM768, kem.DHKEMSecp256k1, kem.Secp256k1MLKEM768,
+var flipSchemes = []KEM{
+	mlkem768, dhkemSecp256k1, secp256k1MLKEM768,
 }
 
 // checkFlip replays the handshake up to act n, flips one bit of it, and
@@ -170,7 +170,7 @@ func TestBitFlipExhaustive(t *testing.T) {
 		t.Skip("exhaustive bit flips")
 	}
 
-	p := newPair(t, kem.DHKEMSecp256k1, "exhaustive flips")
+	p := newPair(t, dhkemSecp256k1, "exhaustive flips")
 	sizes := []int{
 		p.params.ActOneSize(), p.params.ActTwoSize(),
 		p.params.ActThreeSize(), p.params.ActFourSize(),
@@ -208,10 +208,10 @@ func TestWrongResponderStatic(t *testing.T) {
 func TestMismatchedParams(t *testing.T) {
 	t.Parallel()
 
-	p := newPair(t, kem.MLKEM768, "mismatched params")
+	p := newPair(t, mlkem768, "mismatched params")
 	act := p.runActs(t, 1)[0]
 
-	other, err := NewParams(testVersion+1, kem.MLKEM768)
+	other, err := NewParams(testVersion+1, mlkem768)
 	require.NoError(t, err)
 	resp, err := NewMachine(other, false, p.respStatic, nil, nil)
 	require.NoError(t, err)
@@ -230,7 +230,7 @@ func TestMismatchedParams(t *testing.T) {
 func TestActLengths(t *testing.T) {
 	t.Parallel()
 
-	p := newPair(t, kem.MLKEM768, "act lengths")
+	p := newPair(t, mlkem768, "act lengths")
 	acts := p.runActs(t, 4)
 
 	for n := 1; n <= 4; n++ {
@@ -256,7 +256,7 @@ func TestActLengths(t *testing.T) {
 func TestOutOfOrder(t *testing.T) {
 	t.Parallel()
 
-	p := newPair(t, kem.MLKEM768, "out of order")
+	p := newPair(t, mlkem768, "out of order")
 	acts := p.runActs(t, 4)
 
 	type call func(m *Machine) error
@@ -346,11 +346,11 @@ func TestOutOfOrder(t *testing.T) {
 func TestNewMachineErrors(t *testing.T) {
 	t.Parallel()
 
-	s := kem.MLKEM768
+	s := mlkem768
 	params, err := NewParams(testVersion, s)
 	require.NoError(t, err)
 	sk := keyFromLabel(t, s, "constructor")
-	other := keyFromLabel(t, kem.MLKEM512, "constructor")
+	other := keyFromLabel(t, mlkem512, "constructor")
 
 	_, err = NewParams(0, nil)
 	require.ErrorIs(t, err, ErrNilScheme)
@@ -374,7 +374,7 @@ func TestNewMachineErrors(t *testing.T) {
 	require.ErrorIs(t, err, ErrKeys)
 
 	require.Equal(t, byte(testVersion), params.Version())
-	require.Equal(t, s, params.Scheme())
+	require.Equal(t, s, params.KEM())
 }
 
 // TestRemoteStaticGate checks when each end learns the other's static key:
@@ -383,7 +383,7 @@ func TestNewMachineErrors(t *testing.T) {
 func TestRemoteStaticGate(t *testing.T) {
 	t.Parallel()
 
-	p := newPair(t, kem.MLKEM768, "gate")
+	p := newPair(t, mlkem768, "gate")
 
 	_, err := p.initiator.RemoteStatic()
 	require.ErrorIs(t, err, ErrNotAuthenticated)
@@ -431,7 +431,7 @@ func TestRemoteStaticGate(t *testing.T) {
 func TestInitiatorImpersonation(t *testing.T) {
 	t.Parallel()
 
-	s := kem.MLKEM768
+	s := mlkem768
 	p := newPair(t, s, "impersonation")
 	victim := keyFromLabel(t, s, "victim")
 	p.runActs(t, 2)
@@ -469,13 +469,13 @@ func TestInitiatorImpersonation(t *testing.T) {
 func TestBadKeyWithValidTag(t *testing.T) {
 	t.Parallel()
 
-	s := kem.DHKEMSecp256k1
+	s := dhkemSecp256k1
 	garbage := bytes.Repeat([]byte{0xff}, s.PublicKeySize())
 
 	// Act one, built by hand with a garbage ephemeral key.
 	p := newPair(t, s, "bad keys")
 	i := p.initiator
-	ct, ss, err := kem.Encapsulate(s, shake([]byte("enc")),
+	ct, ss, err := encapsulate(s, shake([]byte("enc")),
 		p.respStatic.Public())
 	require.NoError(t, err)
 	i.mixHash(garbage)
@@ -507,7 +507,7 @@ func invalidPoint() []byte {
 func TestExplicitRejectionIsAuth(t *testing.T) {
 	t.Parallel()
 
-	s := kem.DHKEMSecp256k1
+	s := dhkemSecp256k1
 	bad := invalidPoint()
 	_, err := s.Decapsulate(keyFromLabel(t, s, "x"), bad)
 	require.ErrorIs(t, err, kem.ErrCiphertext)
@@ -527,7 +527,7 @@ func TestExplicitRejectionIsAuth(t *testing.T) {
 	ct := act[1+s.PublicKeySize():][:s.CiphertextSize()]
 	initRand := shake(p.initRandSeed)
 	readN(t, initRand, s.KeySeedSize())
-	_, wantSS, err := kem.Encapsulate(s, initRand, p.respStatic.Public())
+	_, wantSS, err := encapsulate(s, initRand, p.respStatic.Public())
 	require.NoError(t, err)
 	gotSS, err := s.Decapsulate(p.respStatic, ct)
 	require.NoError(t, err)
@@ -569,7 +569,7 @@ func (failingReader) Read([]byte) (int, error) {
 func TestRandomnessFailure(t *testing.T) {
 	t.Parallel()
 
-	s := kem.MLKEM768
+	s := mlkem768
 	p := newPair(t, s, "randomness")
 
 	// Act one fails at its first draw.
@@ -617,7 +617,7 @@ func TestRandomnessFailure(t *testing.T) {
 func TestDecapFailureNotSkipped(t *testing.T) {
 	t.Parallel()
 
-	s := kem.DHKEMSecp256k1
+	s := dhkemSecp256k1
 	bad := invalidPoint()
 
 	// Act one, forged by anyone who knows the responder's public key.
@@ -636,7 +636,7 @@ func TestDecapFailureNotSkipped(t *testing.T) {
 
 	// The same construction over a real ciphertext is accepted, so the
 	// forgery below is refused for its ciphertext and not its layout.
-	ct, ss, err := kem.Encapsulate(s, shake([]byte("enc")),
+	ct, ss, err := encapsulate(s, shake([]byte("enc")),
 		p.respStatic.Public())
 	require.NoError(t, err)
 	require.NoError(t, p.recvAct(1, buildActOne(ct, ss[:])))
@@ -672,11 +672,11 @@ func TestDecapFailureNotSkipped(t *testing.T) {
 func TestActThreeStaticTagChecked(t *testing.T) {
 	t.Parallel()
 
-	p := newPair(t, kem.MLKEM768, "act three static")
+	p := newPair(t, mlkem768, "act three static")
 	p.runActs(t, 2)
 
 	f := p.initiator
-	garbage := make([]byte, kem.MLKEM768.PublicKeySize()+macSize)
+	garbage := make([]byte, mlkem768.PublicKeySize()+macSize)
 	f.nonce++
 	act := append([]byte{testVersion}, garbage...)
 	act = append(act, f.encryptAndHash(nil)...)

@@ -4,12 +4,13 @@
 // followed by BOLT 8's transport encryption unchanged. Post Quantum Noise
 // calls the same pattern pqXK, with the two tokens of act one swapped.
 //
-// The package is written against kem.Scheme from pq-sphinx and never names
-// a scheme or branches on which one is in use. The only scheme properties
+// The package is written against its KEM interface and never names a
+// scheme or branches on which one is in use. The only scheme properties
 // that reach the wire are the public key size and the ciphertext size, and
 // the scheme's name, which is part of the protocol name and so of every
 // key. Swapping ML-KEM for a hybrid or for Kaiburr is a matter of passing
-// another kem.Scheme to NewParams.
+// another KEM to NewParams: FromScheme adapts any kem.Scheme from
+// pq-sphinx, and the hybrid package holds the Noise draft's hybrids.
 //
 // The package holds the handshake and transport state machine only. Reading
 // acts from a connection, timeouts, and the net.Conn and listener wrappers
@@ -20,8 +21,6 @@ package pqnoise
 import (
 	"errors"
 	"strings"
-
-	"github.com/roasbeef/pq-sphinx/kem"
 )
 
 // Params fixes what both ends of a connection must agree on: the version
@@ -32,7 +31,7 @@ type Params struct {
 	version byte
 
 	// scheme is the KEM used for every encapsulation.
-	scheme kem.Scheme
+	scheme KEM
 
 	// protocolName is the Noise protocol name, hashed into the initial
 	// chaining key and handshake hash.
@@ -43,7 +42,7 @@ type Params struct {
 var ErrNilScheme = errors.New("pqnoise: nil KEM scheme")
 
 // NewParams returns the parameters for the given version byte and KEM.
-func NewParams(version byte, scheme kem.Scheme) (*Params, error) {
+func NewParams(version byte, scheme KEM) (*Params, error) {
 	if scheme == nil {
 		return nil, ErrNilScheme
 	}
@@ -63,8 +62,9 @@ func NewParams(version byte, scheme kem.Scheme) (*Params, error) {
 //
 // The draft defines the pattern for ML-KEM-768 and ML-KEM-1024 only, alone or
 // followed by a Diffie-Hellman function. A name this function gives any other
-// scheme, including pq-sphinx's hybrids, is this package's own.
-func ProtocolName(scheme kem.Scheme) string {
+// scheme, including pq-sphinx's hybrids and the packed P-521 hybrids, is this
+// package's own.
+func ProtocolName(scheme KEM) string {
 	kemName := strings.ReplaceAll(scheme.Name(), "-", "")
 
 	return "Noise_X1Kmlkem_" + kemName + "_ChaChaPoly_SHA256"
@@ -75,8 +75,8 @@ func (p *Params) Version() byte {
 	return p.version
 }
 
-// Scheme returns the KEM.
-func (p *Params) Scheme() kem.Scheme {
+// KEM returns the KEM.
+func (p *Params) KEM() KEM {
 	return p.scheme
 }
 
