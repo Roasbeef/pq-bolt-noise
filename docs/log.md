@@ -173,3 +173,20 @@ Updated the spec, README, handoff, index, design draft's note and the wiki
 pages that named the pattern or the order. The open question on protocol name
 characters is settled (#10) and replaced by one on the draft's hybrid format.
 Recorded the owner's ruling that P-521 points use libp521's packed form.
+
+## [2026-12-21] change | The Noise draft's hybrids with packed P-521
+
+Added the `hybrid` package with `ML-KEM-768+P521packed` and
+`ML-KEM-1024+P521packed`, the handshake's own `KEM` interface and
+`FromScheme`, a vector for the 768 hybrid, and two more of the draft's
+vectors (its ML-KEM+P521 ones), reproduced with an x-only P-521 that exists
+only in the tests. New ADR-003 and an addendum to ADR-002. The spec gains a
+Hybrid KEMs section and new size rows; the KEM requirements, open questions,
+code map, testing, act sizes, overview, security properties and draft
+source pages changed with it. The Lean hybrid gained `concatComb` and the
+vector check expects four vectors. The EasyCrypt proof now models the hybrid
+as ML-KEM plus an abstract DH whose secret key the adversary holds, with
+`IkmGame` in place of `Ext`. Gates: `make check`, `make fuzz`, `make lean`,
+`make easycrypt` (13.4 s), all exit 0. ProVerif was not rerun: its model
+keeps one abstract KEM and did not change.
+

@@ -17,8 +17,9 @@ its patterns in a modified fACCE model, assuming IND-CCA KEMs, a
 pseudorandom hash object, a secure AEAD and a SEEC scheme. This repository's
 wire format departs from the paper's generated pseudocode in the ways the
 spec lists, and nobody has checked that the proof carries over. The paper
-notes read here do not include its proofs. The hybrid KEMs' "either half
-holds" property is prose in pq-sphinx's spec. SEEC's construction here is
+notes read here do not include its proofs. pq-sphinx's hybrids' "either half
+holds" property is prose in pq-sphinx's spec, and so is the P-521 half's
+contribution in the draft-format hybrids. SEEC's construction here is
 argued in a code comment. The timing argument for explicit decapsulation
 failures is prose and not measured.
 
@@ -67,13 +68,17 @@ The [EasyCrypt proof](../../formal/easycrypt/README.md) shows, against a
 classical adversary that controls the network and holds every secret key
 except the responder's static key, with one initiator and one responder
 session, that the initiator's transport keys at acceptance cannot be told
-from a fresh uniform pair. The bound is the KEM's IND-CCA advantage, an
-assumption on HKDF keyed through its input at a public salt, HKDF as a
-multi-key PRF under its salt, and, in the form without perfect correctness,
-twice the KEM's failure probability. It uses neither the AEAD nor the
-ephemeral KEM. It covers ML-KEM alone, with ML-KEM's failure probability as an input, and
-not the hybrid with the Go DHKEM,
-whose encapsulation can reject a seed. It says nothing about
+from a fresh uniform pair. Since 2026-12-21 the KEM is modelled as the
+draft's hybrid, ML-KEM followed by an abstract Diffie-Hellman with the two
+secrets concatenated, and the adversary also holds the responder's DH secret
+key. The bound is ML-KEM's IND-CCA advantage, an assumption that HKDF at the
+public salt, keyed by the uniform ML-KEM secret, is a PRF in the DH output
+that follows it (`IkmGame`), HKDF as a multi-key PRF under its salt, and, in
+the form without perfect correctness, twice ML-KEM's failure probability. It
+uses neither the AEAD nor the ephemeral KEM. ML-KEM alone is the case with a
+one-value DH, which is argued and not checked in EasyCrypt. The delta form
+assumes DH key generation always succeeds, which P-521 misses with
+probability below 2^-262. It says nothing about
 authentication, forward secrecy, the responder's keys, more than one
 session, the transport layer or quantum adversaries. Because the responder
 may send transport messages with act four, a key indistinguishability

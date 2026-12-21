@@ -581,10 +581,18 @@ responder sends before it has authenticated the initiator is protected only
 by the claimed initiator's static key. This is why
 [Authentication](#authentication) limits what may be sent before that point.
 
-**Hybrids.** A hybrid KEM from pq-sphinx combines a classical and a lattice
-KEM so that its secret stays secret if either half does. That argument is
-prose in the pq-sphinx specification, not a proof, and this protocol
-inherits it unchanged.
+**Hybrids.** A hybrid is meant to keep the keys secret if either half holds.
+For the draft-format hybrids of [Hybrid KEMs](#hybrid-kems), the
+concatenated secret is not an IND-CCA KEM by itself: a ciphertext that reuses
+an honest ML-KEM half with another DH half decapsulates to a secret that
+shares its first 32 bytes. What protects the keys is that `HKDF` keyed by an
+unknown 32-byte prefix of its input keying material behaves as a PRF in the
+rest. The EasyCrypt proof in the repository makes that the assumption and
+gives the adversary the responder's DH secret key, so its result rests on
+the ML-KEM half alone. That the P-521 half keeps the keys secret if ML-KEM is
+broken is argued, not proven; it would need a Diffie-Hellman assumption.
+pq-sphinx's hybrids combine their halves with a PRF over both ciphertexts,
+and their "either half" property is prose in the pq-sphinx specification.
 
 **Denial of service.** Act one costs the responder one decapsulation and is
 `1 + P + C + 16` bytes before anything is authenticated: 2,289 bytes for
