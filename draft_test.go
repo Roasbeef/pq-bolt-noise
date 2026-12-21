@@ -1,0 +1,401 @@
+package pqnoise
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"hash"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/roasbeef/pq-sphinx/kem"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/blake2s"
+	"golang.org/x/crypto/chacha20poly1305"
+)
+
+// This file ties the Machine to the Noise ML-KEM draft. The draft's authors
+// publish vectors for X1Kmlkem, but none with this package's cipher, hash,
+// prologue and empty payloads. So the check has two steps. refHandshake is a
+// second implementation, written from the draft's token rules and sharing
+// only the KEM with the package. It reproduces the published vectors, and
+// then the Machine has to produce its transcript for every scheme.
+
+// draftVectorsPath holds the vectors copied from the draft's repository.
+const draftVectorsPath = "testdata/noise-mlkem-draft.json"
+
+// x1kTokens are the messages of X1Kmlkem as the draft's table lists them.
+// The initiator sends the first and the third.
+var x1kTokens = [][]string{{"e", "skem"}, {"ekem"}, {"s"}, {"skem"}}
+
+// refSuite is the symmetric half of a Noise protocol name.
+type refSuite struct {
+	name    string
+	newHash func() hash.Hash
+	newAEAD func(key []byte) (cipher.AEAD, error)
+
+	// order is the byte order of the counter in a nonce.
+	order binary.ByteOrder
+}
+
+// refInputs are one handshake's inputs. Seeds are in the order each side
+// draws them.
+type refInputs struct {
+	scheme                 kem.Scheme
+	prologue               []byte
+	initStatic, respStatic kem.PrivateKey
+	ephemeralSeed          []byte
+	initEncaps, respEncaps [][]byte
+	payloads               [][]byte
+}
+
+// refState is the state one side holds. The reference runs both sides, so
+// that every ciphertext is also decapsulated.
+type refState struct {
+	suite    *refSuite
+	ck, h, k []byte
+	n        uint64
+}
+
+func (r *refState) mixHash(data []byte) {
+	d := r.suite.newHash()
+	d.Write(r.h)
+	d.Write(data)
+	r.h = d.Sum(nil)
+}
+
+// refHKDF is Noise's HKDF with two outputs, written with HMAC directly.
+func refHKDF(newHash func() hash.Hash, ck, ikm []byte) ([]byte, []byte) {
+	mac := func(key []byte, parts ...[]byte) []byte {
+		m := hmac.New(newHash, key)
+		for _, p := range parts {
+			m.Write(p)
+		}
+
+		return m.Sum(nil)
+	}
+	temp := mac(ck, ikm)
+	first := mac(temp, []byte{1})
+
+	return first, mac(temp, first, []byte{2})
+}
+
+func (r *refState) mixKey(ikm []byte) {
+	r.ck, r.k = refHKDF(r.suite.newHash, r.ck, ikm)
+	r.k = r.k[:32]
+	r.n = 0
+}
+
+// refSeal encrypts under key and counter n, as Noise's CipherState does.
+func refSeal(t *testing.T, s *refSuite, key []byte, n uint64, ad,
+	plaintext []byte) []byte {
+
+	t.Helper()
+
+	aead, err := s.newAEAD(key)
+	require.NoError(t, err)
+	var nonce [12]byte
+	s.order.PutUint64(nonce[4:], n)
+
+	return aead.Seal(nil, nonce[:], plaintext, ad)
+}
+
+// encryptAndHash sends the plaintext as it is while there is no key.
+func (r *refState) encryptAndHash(t *testing.T, plaintext []byte) []byte {
+	t.Helper()
+
+	out := plaintext
+	if r.k != nil {
+		out = refSeal(t, r.suite, r.k, r.n, r.h, plaintext)
+		r.n++
+	}
+	r.mixHash(out)
+
+	return out
+}
+
+// refHandshake runs X1Kmlkem and returns the four messages, the final
+// handshake hash, and the transport keys of the initiator and the responder.
+func refHandshake(t *testing.T, s *refSuite, in *refInputs) ([][]byte, []byte,
+	[]byte, []byte) {
+
+	t.Helper()
+
+	r := &refState{suite: s}
+	if len(s.name) <= s.newHash().Size() {
+		t.Fatal("the reference expects a name longer than a hash")
+	}
+	d := s.newHash()
+	d.Write([]byte(s.name))
+	r.h = d.Sum(nil)
+	r.ck = r.h
+	r.mixHash(in.prologue)
+	r.mixHash(in.respStatic.Public().Bytes())
+
+	ephemeral, err := in.scheme.DeriveKeyPair(in.ephemeralSeed)
+	require.NoError(t, err)
+
+	encaps := [2][][]byte{in.initEncaps, in.respEncaps}
+	statics := [2]kem.PrivateKey{in.initStatic, in.respStatic}
+
+	var messages [][]byte
+	for i, tokens := range x1kTokens {
+		sender, receiver := i%2, 1-i%2
+
+		var msg []byte
+		for _, token := range tokens {
+			switch token {
+			case "e":
+				pub := ephemeral.Public().Bytes()
+				r.mixHash(pub)
+				msg = append(msg, pub...)
+
+			case "s":
+				pub := statics[sender].Public().Bytes()
+				msg = append(msg, r.encryptAndHash(t, pub)...)
+
+			case "ekem", "skem":
+				to := ephemeral
+				if token == "skem" {
+					to = statics[receiver]
+				}
+				seed := encaps[sender][0]
+				encaps[sender] = encaps[sender][1:]
+				ct, ss, err := in.scheme.Encapsulate(
+					to.Public(), seed,
+				)
+				require.NoError(t, err)
+				got, err := in.scheme.Decapsulate(to, ct)
+				require.NoError(t, err)
+				require.Equal(t, ss, got)
+
+				if token == "skem" {
+					ct = r.encryptAndHash(t, ct)
+				} else {
+					r.mixHash(ct)
+				}
+				msg = append(msg, ct...)
+				r.mixKey(ss[:])
+			}
+		}
+		msg = append(msg, r.encryptAndHash(t, in.payloads[i])...)
+		messages = append(messages, msg)
+	}
+
+	k1, k2 := refHKDF(s.newHash, r.ck, nil)
+
+	return messages, r.h, k1[:32], k2[:32]
+}
+
+// draftVector is one entry of the draft's vector file.
+type draftVector struct {
+	ProtocolName  string   `json:"protocol_name"`
+	Prologue      string   `json:"init_prologue"`
+	InitStatic    string   `json:"init_static"`
+	InitEphemeral string   `json:"init_ephemeral"`
+	InitRemote    string   `json:"init_remote_static"`
+	RespStatic    string   `json:"resp_static"`
+	InitEncaps    []string `json:"init_encaps_randomness"`
+	RespEncaps    []string `json:"resp_encaps_randomness"`
+	HandshakeHash string   `json:"handshake_hash"`
+	Messages      []struct {
+		Payload    string `json:"payload"`
+		Ciphertext string `json:"ciphertext"`
+	} `json:"messages"`
+}
+
+// draftSuite builds the suite and the KEM a draft protocol name asks for.
+func draftSuite(t *testing.T, name string) (*refSuite, kem.Scheme) {
+	t.Helper()
+
+	parts := strings.Split(name, "_")
+	require.Len(t, parts, 5)
+	require.Equal(t, "X1Kmlkem", parts[1])
+
+	schemes := map[string]kem.Scheme{
+		"MLKEM768": kem.MLKEM768, "MLKEM1024": kem.MLKEM1024,
+	}
+	scheme, ok := schemes[parts[2]]
+	require.True(t, ok, "KEM %s", parts[2])
+
+	s := &refSuite{name: name}
+	switch parts[3] {
+	case "ChaChaPoly":
+		s.newAEAD = chacha20poly1305.New
+		s.order = binary.LittleEndian
+
+	case "AESGCM":
+		s.newAEAD = func(key []byte) (cipher.AEAD, error) {
+			block, err := aes.NewCipher(key)
+			if err != nil {
+				return nil, err
+			}
+
+			return cipher.NewGCM(block)
+		}
+		s.order = binary.BigEndian
+
+	default:
+		t.Fatalf("cipher %s", parts[3])
+	}
+
+	require.Equal(t, "BLAKE2s", parts[4])
+	s.newHash = func() hash.Hash {
+		h, err := blake2s.New256(nil)
+		require.NoError(t, err)
+
+		return h
+	}
+
+	return s, scheme
+}
+
+// TestReferenceMatchesDraftVectors reproduces the draft's published X1Kmlkem
+// vectors with the reference: all four handshake messages, the handshake
+// hash and the transport messages.
+func TestReferenceMatchesDraftVectors(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(draftVectorsPath)
+	require.NoError(t, err)
+	var file struct {
+		Vectors []draftVector `json:"vectors"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &file))
+	require.Len(t, file.Vectors, 2)
+
+	unhex := func(in []string) [][]byte {
+		var out [][]byte
+		for _, s := range in {
+			out = append(out, mustHex(t, s))
+		}
+
+		return out
+	}
+
+	for _, v := range file.Vectors {
+		t.Run(v.ProtocolName, func(t *testing.T) {
+			suite, scheme := draftSuite(t, v.ProtocolName)
+			initStatic, err := scheme.DeriveKeyPair(
+				mustHex(t, v.InitStatic),
+			)
+			require.NoError(t, err)
+			respStatic, err := scheme.DeriveKeyPair(
+				mustHex(t, v.RespStatic),
+			)
+			require.NoError(t, err)
+			require.Equal(t, v.InitRemote, hex.EncodeToString(
+				respStatic.Public().Bytes()))
+
+			require.Len(t, v.Messages, 8)
+			var payloads [][]byte
+			for _, m := range v.Messages {
+				payloads = append(payloads, mustHex(t, m.Payload))
+			}
+
+			msgs, h, initKey, respKey := refHandshake(t, suite,
+				&refInputs{
+					scheme:        scheme,
+					prologue:      mustHex(t, v.Prologue),
+					initStatic:    initStatic,
+					respStatic:    respStatic,
+					ephemeralSeed: mustHex(t, v.InitEphemeral),
+					initEncaps:    unhex(v.InitEncaps),
+					respEncaps:    unhex(v.RespEncaps),
+					payloads:      payloads[:4],
+				})
+			for i := 4; i < 8; i++ {
+				key := initKey
+				if i%2 == 1 {
+					key = respKey
+				}
+				msgs = append(msgs, refSeal(t, suite, key,
+					uint64(i-4)/2, nil, payloads[i]))
+			}
+
+			for i, m := range v.Messages {
+				require.Equal(t, m.Ciphertext,
+					hex.EncodeToString(msgs[i]),
+					"message %d", i)
+			}
+			require.Equal(t, v.HandshakeHash,
+				hex.EncodeToString(h))
+		})
+	}
+}
+
+// TestMachineMatchesReference checks that, for every scheme, the acts after
+// their version byte, the handshake hash and the transport keys are those of
+// the reference under this package's name, hash, cipher and prologue. With
+// the test above, this is what makes the Machine the draft's X1Kmlkem.
+func TestMachineMatchesReference(t *testing.T) {
+	t.Parallel()
+
+	for _, s := range kem.All() {
+		t.Run(s.Name(), func(t *testing.T) {
+			t.Parallel()
+
+			p := newPair(t, s, "reference")
+			acts := p.runActs(t, 4)
+
+			initRand := shake(p.initRandSeed)
+			respRand := shake(p.respRandSeed)
+			in := &refInputs{
+				scheme:        s,
+				prologue:      []byte("lightning"),
+				initStatic:    p.initStatic,
+				respStatic:    p.respStatic,
+				ephemeralSeed: readN(t, initRand, s.KeySeedSize()),
+				initEncaps: [][]byte{
+					readN(t, initRand, s.EncapSeedSize()),
+				},
+				respEncaps: [][]byte{
+					readN(t, respRand, s.EncapSeedSize()),
+					readN(t, respRand, s.EncapSeedSize()),
+				},
+				payloads: make([][]byte, 4),
+			}
+			msgs, h, initKey, respKey := refHandshake(t, &refSuite{
+				name:    ProtocolName(s),
+				newHash: sha256.New,
+				newAEAD: chacha20poly1305.New,
+				order:   binary.LittleEndian,
+			}, in)
+
+			for i, act := range acts {
+				require.EqualValues(t, testVersion, act[0])
+				require.Equal(t, msgs[i], act[1:], "act %d", i+1)
+			}
+			require.Equal(t, h, p.initiator.handshakeHash[:])
+			require.Equal(t, h, p.responder.handshakeHash[:])
+			require.Equal(t, initKey,
+				p.initiator.sendCipher.secretKey[:])
+			require.Equal(t, respKey,
+				p.initiator.recvCipher.secretKey[:])
+		})
+	}
+}
+
+// TestProtocolName pins the names the draft gives the plain ML-KEM suites,
+// and checks that no two schemes share a name.
+func TestProtocolName(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256",
+		ProtocolName(kem.MLKEM768))
+	require.Equal(t, "Noise_X1Kmlkem_MLKEM1024_ChaChaPoly_SHA256",
+		ProtocolName(kem.MLKEM1024))
+
+	seen := make(map[string]string)
+	for _, s := range kem.All() {
+		name := ProtocolName(s)
+		require.Empty(t, seen[name], "%s and %s", s.Name(), seen[name])
+		seen[name] = s.Name()
+		require.Greater(t, len(name), sha256.Size)
+	}
+}
