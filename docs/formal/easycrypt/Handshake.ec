@@ -2,9 +2,10 @@
    its security is reduced to.
 
    This file holds definitions only. Schedule.ec proves the key schedule
-   steps, Secrecy.ec proves the target lemma, and LeakAttack.ec is the
-   negative control. Keeping the definitions apart means all three are about
-   the same handshake and the same games. *)
+   steps, Secrecy.ec proves the target lemmas, LeakAttack.ec is the
+   negative control and Accept.ec checks that the honest run accepts.
+   Keeping the definitions apart means all of them are about the same
+   handshake and the same games. *)
 
 require import AllCore Distr FMap List.
 require (*--*) BitWord KeyEncapsulationMechanisms.
@@ -22,28 +23,66 @@ op dword : word distr = W.DWord.dunifin.
 
 lemma dword_ll : is_lossless dword by exact/W.DWord.dunifin_ll.
 
-(* The suite's KEM: a key generation distribution, an encapsulation
+(* The suite's KEM is the Noise ML-KEM draft's hybrid: ML-KEM followed by a
+   Diffie-Hellman group. The model keeps the two halves apart, because the
+   proof rests on the ML-KEM half alone and has to see where the other half
+   enters.
+
+   The ML-KEM half is a key generation distribution, an encapsulation
    distribution for each public key, and a deterministic decapsulation that
-   may fail. The spec uses one KEM for static and ephemeral keys, and so
-   does the model. The distributions may be sub-distributions; no lemma
-   except the negative control assumes they are lossless. Nothing is assumed
-   about what decapsulation does with a ciphertext nobody encapsulated, so
-   both explicit and implicit rejection are covered. *)
-type pkey, skey, ctxt.
+   may fail. The distributions may be sub-distributions; no lemma except the
+   controls assumes they are lossless, and the second target lemma assumes
+   it only for encapsulation to a key that parses. Nothing is assumed about
+   what decapsulation does with a ciphertext nobody encapsulated, so both
+   explicit and implicit rejection are covered. mpk_ok is whether a received
+   byte string parses as an ML-KEM public key. *)
+type mpk, msk, mct.
 
-op kg : (pkey * skey) distr.
-op enc : pkey -> (word * ctxt) distr.
-op dec : skey -> ctxt -> word option.
+op kg : (mpk * msk) distr.
+op enc : mpk -> (word * mct) distr.
+op dec : msk -> mct -> word option.
+op mpk_ok : mpk -> bool.
 
-(* Whether a received byte string parses as a public key. The responder
+(* The Diffie-Hellman half: a key generation distribution, the shared value
+   of a secret key and a public key, and whether a received byte string
+   parses as a public key. The adversary of the target lemmas holds the
+   responder's static secret key of this half. The first target lemma
+   assumes nothing about it, and the second assumes only that its key
+   generation always returns. dh is total: the Go code fails only on a
+   public key that does not parse. The responder checks dpk_ok on every key
+   it receives, and the initiator's act one uses the responder's honestly
+   generated key. *)
+type dpk, dsk, dh_t.
+
+op dkg : (dpk * dsk) distr.
+op dh : dsk -> dpk -> dh_t.
+op dpk_ok : dpk -> bool.
+
+(* The hybrid. A public key is the ML-KEM public key followed by the
+   Diffie-Hellman one, and a ciphertext is the ML-KEM ciphertext followed by
+   a fresh Diffie-Hellman public key. The shared secret is the ML-KEM secret
+   followed by the Diffie-Hellman value, concatenated with no combiner. *)
+type pkey = mpk * dpk.
+type skey = msk * dsk.
+type ctxt = mct * dpk.
+type ss = word * dh_t.
+
+(* Whether a received public key parses: both halves must. The responder
    aborts on a key that does not. *)
-op pk_ok : pkey -> bool.
+op pk_ok (pk : pkey) : bool = mpk_ok pk.`1 /\ dpk_ok pk.`2.
+
+(* Hybrid decapsulation. A ciphertext whose Diffie-Hellman half does not
+   parse is a decapsulation failure, as is a failure of the ML-KEM half. *)
+op hdec (sk : skey) (c : ctxt) : ss option =
+  if dpk_ok c.`2 /\ dec sk.`1 c.`1 <> None
+  then Some (oget (dec sk.`1 c.`1), dh sk.`2 c.`2)
+  else None.
 
 (* HKDF(salt, ikm) of the spec: 64 bytes cut into two halves. The second
    argument is None for the zero-length input of the final split and Some of
-   a shared secret otherwise. ck0 is the chaining key after initialization,
-   SHA256(protocolName), a constant of the suite. *)
-op hkdf : word -> word option -> word * word.
+   a hybrid shared secret otherwise. ck0 is the chaining key after
+   initialization, SHA256(protocolName), a constant of the suite. *)
+op hkdf : word -> ss option -> word * word.
 op ck0 : word.
 
 (* The handshake hash. h0 is its value after initialization, as a function
@@ -81,63 +120,119 @@ type act3 = cpk_t * tag_t.
 type act4 = cct_t * tag_t.
 
 (* ---------------------------------------------------------------------- *)
-(* The standard library's KEM theory and its IND-CCA game, with the random
-   key uniform on 32-byte words for every public key. *)
+(* The standard library's KEM theory and its IND-CCA game, for the ML-KEM
+   half alone, with the random key uniform on 32-byte words for every
+   public key. *)
 clone KeyEncapsulationMechanisms as KEM with
-  type pk_t <- pkey,
-  type sk_t <- skey,
+  type pk_t <- mpk,
+  type sk_t <- msk,
   type key_t <- word,
-  type ctxt_t <- ctxt.
+  type ctxt_t <- mct.
 
 clone KEM.IND as IND with
   op dkeym <- (fun _ => dword).
 
 module K : KEM.Scheme = {
-  proc keygen() : pkey * skey = {
+  proc keygen() : mpk * msk = {
     var r;
 
     r <$ kg;
     return r;
   }
 
-  proc encaps(pk : pkey) : word * ctxt = {
+  proc encaps(pk : mpk) : word * mct = {
     var r;
 
     r <$ enc pk;
     return r;
   }
 
-  proc decaps(sk : skey, c : ctxt) : word option = {
+  proc decaps(sk : msk, c : mct) : word option = {
     return dec sk c;
   }
 }.
 
-(* ---------------------------------------------------------------------- *)
-(* The first key derivation assumption: HKDF at the constant salt ck0, on a
-   uniform 32-byte input, gives 64 bytes that look uniform. This is a PRF
-   keyed by its input keying material and queried once at one fixed point,
-   which is why it is stated as a game with no oracle. *)
-module type ExtAdv = {
-  proc distinguish(v : word * word) : bool
-}.
+(* Hybrid key generation and encapsulation, as hybrid/hybrid.go does them.
+   Encapsulation runs ML-KEM to the first half of the key and makes a fresh
+   Diffie-Hellman key pair, whose public key is the second half of the
+   ciphertext. *)
+module HK = {
+  proc keygen() : pkey * skey = {
+    var m, d;
 
-module ExtReal (D : ExtAdv) = {
-  proc main() : bool = {
-    var k, b;
+    m <$ kg;
+    d <$ dkg;
+    return ((m.`1, d.`1), (m.`2, d.`2));
+  }
 
-    k <$ dword;
-    b <@ D.distinguish(hkdf ck0 (Some k));
-    return b;
+  proc encaps(pk : pkey) : ss * ctxt = {
+    var e, d;
+
+    e <$ enc pk.`1;
+    d <$ dkg;
+    return ((e.`1, dh d.`2 pk.`2), (e.`2, d.`1));
   }
 }.
 
-module ExtIdeal (D : ExtAdv) = {
-  proc main() : bool = {
-    var a1, a2, b;
+(* ---------------------------------------------------------------------- *)
+(* The first key derivation assumption: HKDF at the constant salt ck0 is a
+   PRF keyed by the first 32 bytes of its input keying material, the ML-KEM
+   secret, with the rest of the input keying material, the Diffie-Hellman
+   value, as its input. The adversary chooses that input, and may ask more
+   than once: the responder may mix the initiator's ML-KEM secret with a
+   Diffie-Hellman value other than the initiator's. The real oracle samples
+   one key and answers with HKDF. The ideal one answers with a random
+   function of the input; its 64 bytes are sampled as two uniform halves. *)
+module type IkmOracle = {
+  proc f(x : dh_t) : word * word
+}.
 
-    a1 <$ dword;
-    a2 <$ dword;
-    b <@ D.distinguish((a1, a2));
+module type IkmOracleI = {
+  proc init() : unit
+  proc f(x : dh_t) : word * word
+}.
+
+module type IkmAdv (O : IkmOracle) = {
+  proc distinguish() : bool
+}.
+
+module IkmReal : IkmOracleI = {
+  var k : word
+
+  proc init() : unit = {
+    k <$ dword;
+  }
+
+  proc f(x : dh_t) : word * word = {
+    return hkdf ck0 (Some (k, x));
+  }
+}.
+
+module IkmIdeal : IkmOracleI = {
+  var m : (dh_t, word * word) fmap
+
+  proc init() : unit = {
+    m <- empty;
+  }
+
+  proc f(x : dh_t) : word * word = {
+    var a1, a2;
+
+    if (x \notin m) {
+      a1 <$ dword;
+      a2 <$ dword;
+      m.[x] <- (a1, a2);
+    }
+    return oget m.[x];
+  }
+}.
+
+module IkmGame (O : IkmOracleI) (D : IkmAdv) = {
+  proc main() : bool = {
+    var b;
+
+    O.init();
+    b <@ D(O).distinguish();
     return b;
   }
 }.
@@ -146,17 +241,19 @@ module ExtIdeal (D : ExtAdv) = {
    Keys are named by an index and sampled on first use. The real oracle
    answers with HKDF under the named key. The ideal one answers with a
    random function of the index and the input; its 64 bytes are sampled as
-   two uniform halves. Indices are lists of words because the proof names a
-   chaining key by the shared secrets mixed in after act one. *)
-type idx = word list.
+   two uniform halves. An index is a Diffie-Hellman value and a list of
+   shared secrets, because the proof names a chaining key by the
+   Diffie-Hellman value mixed in at act one, together with the initiator's
+   ML-KEM secret, and the shared secrets mixed in after act one. *)
+type idx = dh_t * ss list.
 
 module type MuOracle = {
-  proc f(i : idx, x : word option) : word * word
+  proc f(i : idx, x : ss option) : word * word
 }.
 
 module type MuOracleI = {
   proc init() : unit
-  proc f(i : idx, x : word option) : word * word
+  proc f(i : idx, x : ss option) : word * word
 }.
 
 module type MuAdv (O : MuOracle) = {
@@ -170,7 +267,7 @@ module MuReal : MuOracleI = {
     keys <- empty;
   }
 
-  proc f(i : idx, x : word option) : word * word = {
+  proc f(i : idx, x : ss option) : word * word = {
     var k;
 
     if (i \notin keys) {
@@ -182,13 +279,13 @@ module MuReal : MuOracleI = {
 }.
 
 module MuIdeal : MuOracleI = {
-  var m : (idx * word option, word * word) fmap
+  var m : (idx * ss option, word * word) fmap
 
   proc init() : unit = {
     m <- empty;
   }
 
-  proc f(i : idx, x : word option) : word * word = {
+  proc f(i : idx, x : ss option) : word * word = {
     var a1, a2;
 
     if ((i, x) \notin m) {
@@ -247,10 +344,13 @@ module type HSOracles = {
 }.
 
 (* Besides the two static public keys and act one, the adversary is given
-   the initiator's static private key and the initiator's ephemeral private
-   key. The only secret key it does not get is the responder's static one. *)
+   the initiator's static private key, the initiator's ephemeral private key
+   and the Diffie-Hellman half of the responder's static private key. The
+   only secret it does not get is the ML-KEM half of the responder's static
+   key. *)
 module type Adv (O : HSOracles) = {
-  proc run(pkR : pkey, pkI : pkey, skI : skey, m1 : act1, esk : skey) : bool
+  proc run(pkR : pkey, pkI : pkey, skI : skey, m1 : act1, esk : skey,
+           dskR : dsk) : bool
 }.
 
 (* The two sessions, step for step as the spec's acts. A session state of 3
@@ -283,23 +383,23 @@ module HS (M : Mode) : HSOracles = {
   proc r1(m : act1) : act2 option = {
     var r : act2 option;
     var h : hstate;
-    var oss : word option;
+    var oss : ss option;
     var ck, tk : word;
-    var es : word * ctxt;
+    var es : ss * ctxt;
     var c2 : tag_t;
 
     r <- None;
     if (rst = 0) {
       rst <- 3;
       h <- mixpk hR m.`1;
-      oss <- dec skR m.`2;
+      oss <- hdec skR m.`2;
       if (oss <> None) {
         (ck, tk) <- hkdf ck0 (Some (oget oss));
         h <- mixct h m.`2;
         if (open0 tk 0 h m.`3) {
           h <- mixtag h m.`3;
           if (pk_ok m.`1) {
-            es <$ enc m.`1;
+            es <@ HK.encaps(m.`1);
             h <- mixct h es.`2;
             (ck, tk) <- hkdf ck (Some es.`1);
             c2 <- seal0 tk 0 h;
@@ -322,7 +422,7 @@ module HS (M : Mode) : HSOracles = {
     var h : hstate;
     var opk : pkey option;
     var tk : word;
-    var es : word * ctxt;
+    var es : ss * ctxt;
     var c4 : cct_t;
     var t4 : tag_t;
 
@@ -335,7 +435,7 @@ module HS (M : Mode) : HSOracles = {
         if (open0 rtk 2 h m.`2) {
           h <- mixtag h m.`2;
           if (pk_ok (oget opk)) {
-            es <$ enc (oget opk);
+            es <@ HK.encaps(oget opk);
             c4 <- sealct rtk 3 h es.`2;
             h <- mixcct h c4;
             tk <- (hkdf rck (Some es.`1)).`2;
@@ -353,7 +453,7 @@ module HS (M : Mode) : HSOracles = {
   proc i2(m : act2) : act3 option = {
     var r : act3 option;
     var h : hstate;
-    var oss : word option;
+    var oss : ss option;
     var ck, tk : word;
     var c3 : cpk_t;
     var t3 : tag_t;
@@ -362,7 +462,7 @@ module HS (M : Mode) : HSOracles = {
     if (ist = 0) {
       ist <- 3;
       h <- mixct ih m.`1;
-      oss <- dec esk m.`1;
+      oss <- hdec esk m.`1;
       if (oss <> None) {
         (ck, tk) <- hkdf ick (Some (oget oss));
         if (open0 tk 0 h m.`2) {
@@ -388,7 +488,7 @@ module HS (M : Mode) : HSOracles = {
     var r : bool;
     var h : hstate;
     var oct : ctxt option;
-    var oss : word option;
+    var oss : ss option;
     var ck, tk : word;
     var ks : word * word;
 
@@ -398,7 +498,7 @@ module HS (M : Mode) : HSOracles = {
       oct <- openct itk 3 ih m.`1;
       if (oct <> None) {
         h <- mixcct ih m.`1;
-        oss <- dec skI (oget oct);
+        oss <- hdec skI (oget oct);
         if (oss <> None) {
           (ck, tk) <- hkdf ick (Some (oget oss));
           if (open0 tk 0 h m.`2) {
@@ -426,16 +526,16 @@ module HS (M : Mode) : HSOracles = {
 module KX (M : Mode) (A : Adv) = {
   proc main() : bool = {
     var kR, kI, kE : pkey * skey;
-    var e1 : word * ctxt;
+    var e1 : ss * ctxt;
     var h : hstate;
     var tk : word;
     var c1 : tag_t;
     var b' : bool;
 
-    kR <$ kg;
-    e1 <$ enc kR.`1;
-    kI <$ kg;
-    kE <$ kg;
+    kR <@ HK.keygen();
+    e1 <@ HK.encaps(kR.`1);
+    kI <@ HK.keygen();
+    kE <@ HK.keygen();
     HS.skR <- kR.`2;
     HS.pkI <- kI.`1;
     HS.skI <- kI.`2;
@@ -454,7 +554,7 @@ module KX (M : Mode) (A : Adv) = {
     HS.rtk <- witness;
     HS.itk <- witness;
     HS.rh <- witness;
-    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (kE.`1, e1.`2, c1), kE.`2);
+    b' <@ A(HS(M)).run(kR.`1, kI.`1, kI.`2, (kE.`1, e1.`2, c1), kE.`2, kR.`2.`2);
     return b';
   }
 }.

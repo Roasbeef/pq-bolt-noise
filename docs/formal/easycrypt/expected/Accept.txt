@@ -1,11 +1,15 @@
 * In [lemmas or axioms]:
 
 lemma fwd_accepts:
-  (forall (pk : pkey) (sk : skey) (s : word) (c : ctxt),
+  (forall (pk : mpk) (sk : msk) (s : word) (c : mct),
      (pk, sk) \in kg => (s, c) \in enc pk => dec sk c = Some s) =>
   is_lossless kg =>
-  (forall (pk : pkey) (sk : skey), (pk, sk) \in kg => is_lossless (enc pk)) =>
-  (forall (pk : pkey) (sk : skey), (pk, sk) \in kg => pk_ok pk) =>
+  (forall (pk : mpk) (sk : msk), (pk, sk) \in kg => is_lossless (enc pk)) =>
+  (forall (pk : mpk) (sk : msk), (pk, sk) \in kg => mpk_ok pk) =>
+  is_lossless dkg =>
+  (forall (pk : dpk) (sk : dsk), (pk, sk) \in dkg => dpk_ok pk) =>
+  (forall (p1 p2 : dpk) (s1 s2 : dsk),
+     (p1, s1) \in dkg => (p2, s2) \in dkg => dh s1 p2 = dh s2 p1) =>
   (forall (k : word) (n : int) (h : hstate), open0 k n h (seal0 k n h)) =>
   (forall (k : word) (n : int) (h : hstate) (p : pkey),
      openpk k n h (sealpk k n h p) = Some p) =>
