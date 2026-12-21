@@ -99,7 +99,7 @@ var stepNames = [...]string{
 //
 // Every method checks that it is called by the right role at the right
 // step, and any failure leaves the Machine in a terminal state in which
-// every method returns ErrState. A Machine is not safe for concurrent use.
+// every act and message method returns ErrState. A Machine is not safe for concurrent use.
 type Machine struct {
 	symmetricState
 

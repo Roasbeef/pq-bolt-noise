@@ -519,10 +519,20 @@ func TestExplicitRejectionIsAuth(t *testing.T) {
 	}
 
 	// Act one: the static ciphertext is in the clear, after the
-	// ephemeral key.
+	// ephemeral key. A stale offset would damage the key instead and still
+	// give ErrAuth, so first check that the honest act has a ciphertext to
+	// the responder there.
 	p := newPair(t, s, "explicit")
 	act := p.genAct(t, 1)
-	copy(act[1+s.PublicKeySize():], bad)
+	ct := act[1+s.PublicKeySize():][:s.CiphertextSize()]
+	initRand := shake(p.initRandSeed)
+	readN(t, initRand, s.KeySeedSize())
+	_, wantSS, err := kem.Encapsulate(s, initRand, p.respStatic.Public())
+	require.NoError(t, err)
+	gotSS, err := s.Decapsulate(p.respStatic, ct)
+	require.NoError(t, err)
+	require.Equal(t, wantSS, gotSS)
+	copy(ct, bad)
 	check(p.recvAct(1, act))
 
 	// Act two: the ephemeral ciphertext is in the clear.
@@ -580,6 +590,7 @@ func TestRandomnessFailure(t *testing.T) {
 	require.NoError(t, err)
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, errFail)
+	require.ErrorContains(t, err, "encapsulation seed")
 	require.Nil(t, i.localEphemeral)
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, ErrState)
@@ -611,23 +622,35 @@ func TestDecapFailureNotSkipped(t *testing.T) {
 
 	// Act one, forged by anyone who knows the responder's public key.
 	p := newPair(t, s, "decap skipped")
-	f := p.initiator
 	e := keyFromLabel(t, s, "forger ephemeral").Public().Bytes()
-	f.mixHash(e)
-	f.mixHash(bad)
-	f.mixKey(nil)
-	act := append([]byte{testVersion}, e...)
-	act = append(act, bad...)
-	act = append(act, f.encryptAndHash(nil)...)
-	require.ErrorIs(t, p.recvAct(1, act), ErrAuth)
+	buildActOne := func(ct, ss []byte) []byte {
+		f := p.initiator
+		f.mixHash(e)
+		f.mixHash(ct)
+		f.mixKey(ss)
+		act := append([]byte{testVersion}, e...)
+		act = append(act, ct...)
+
+		return append(act, f.encryptAndHash(nil)...)
+	}
+
+	// The same construction over a real ciphertext is accepted, so the
+	// forgery below is refused for its ciphertext and not its layout.
+	ct, ss, err := kem.Encapsulate(s, shake([]byte("enc")),
+		p.respStatic.Public())
+	require.NoError(t, err)
+	require.NoError(t, p.recvAct(1, buildActOne(ct, ss[:])))
+
+	p.reset(t)
+	require.ErrorIs(t, p.recvAct(1, buildActOne(bad, nil)), ErrAuth)
 
 	// Act two, forged from the responder's state.
 	p.reset(t)
 	p.runActs(t, 1)
-	f = p.responder
+	f := p.responder
 	f.mixHash(bad)
 	f.mixKey(nil)
-	act = append([]byte{testVersion}, bad...)
+	act := append([]byte{testVersion}, bad...)
 	act = append(act, f.encryptAndHash(nil)...)
 	require.ErrorIs(t, p.recvAct(2, act), ErrAuth)
 
