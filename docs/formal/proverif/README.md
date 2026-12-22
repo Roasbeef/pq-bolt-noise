@@ -92,7 +92,11 @@ learns that public key.
 The two false queries are findings, not defects of the model. Act two
 alone authenticates nobody: an attacker who knows the honest responder's
 public key sends act two with it, and the initiator continues to act three,
-which only the holder of `skR` can read. And an attacker that runs the
+which only the holder of `skR` can read. Both events carry the hash after
+act one, so the query asks whether the honest responder answered the act
+one this initiator sent; an earlier draft gave `IAct2` the hash after act
+two, which no `RAct2` carries, and the query was false for every trace. And
+an attacker that runs the
 initiator's side itself, claiming the honest initiator's key in act three,
 receives the responder's first message encrypted under keys that depend on
 the act four secret, which only `skI` decapsulates. Once it is given `skI`
@@ -162,6 +166,13 @@ initiator authentication is shown only by `broken-accept-act3`, which
 accepts before it.
 
 ## What is abstracted, and what that costs
+
+**The responder accepts the initiator after the whole first message.** The
+model emits `RAccI` once both the header and the body of the first
+transport message decrypt, while `transport.go` treats the initiator as
+authenticated once the header does. Both need the key from act four's
+secret, so the result should carry over, but the model checks the stricter
+condition, not the code's.
 
 **The primitives are ideal.** One ciphertext decapsulates to one secret,
 the hash, HKDF and transport id outputs are unrelated to each other, and
