@@ -85,9 +85,14 @@ type vector struct {
 	InitiatorStatic string `json:"initiator_static"`
 	ResponderStatic string `json:"responder_static"`
 
+	// ResponderTransportID is the responder's transport id, the tagged
+	// hash of ResponderStatic and act one's pre-shared key. It is all
+	// the initiator is given about the responder.
+	ResponderTransportID string `json:"responder_transport_id"`
+
 	// InitiatorRandom is absorbed by SHAKE-256 to give the initiator's
-	// randomness: the key seed of its ephemeral key, then the
-	// encapsulation seed of act one.
+	// randomness: act one's nonce, the key seed of its ephemeral key,
+	// then the encapsulation seed of act three.
 	InitiatorRandom string `json:"initiator_random"`
 
 	// ResponderRandom is absorbed by SHAKE-256 to give the responder's
@@ -95,20 +100,24 @@ type vector struct {
 	// four.
 	ResponderRandom string `json:"responder_random"`
 
+	// InitiatorNonce is act one's nonce, the first bytes of the
+	// initiator's randomness.
+	InitiatorNonce string `json:"initiator_nonce"`
+
 	// InitiatorEphemeralSeed is the key seed of the initiator's ephemeral
-	// key, the first bytes of its randomness, and InitiatorEphemeral is
+	// key, the next bytes of its randomness, and InitiatorEphemeral is
 	// the public key derived from it.
 	InitiatorEphemeralSeed string `json:"initiator_ephemeral_seed"`
 	InitiatorEphemeral     string `json:"initiator_ephemeral"`
 
-	// Encapsulations are those of acts one, two and four, in order: to
-	// the responder's static key, to the initiator's ephemeral key, and
+	// Encapsulations are those of acts two, three and four, in order: to
+	// the initiator's ephemeral key, to the responder's static key, and
 	// to the initiator's static key. With the key seeds they record every
 	// output of the KEM, so a model without the KEM can replay the run.
 	Encapsulations []vectorEncap `json:"encapsulations"`
 
 	// InitialChainingKey and InitialHandshakeHash are ck and h after the
-	// protocol name, the prologue and the responder's static key.
+	// protocol name and the prologue.
 	InitialChainingKey   string `json:"initial_chaining_key"`
 	InitialHandshakeHash string `json:"initial_handshake_hash"`
 
@@ -170,6 +179,7 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 		ResponderKeySeed:     hx(respSeed),
 		InitiatorStatic:      hx(initStatic.Public().Bytes()),
 		ResponderStatic:      hx(respStatic.Public().Bytes()),
+		ResponderTransportID: NewTransportID(respStatic.Public()).String(),
 		InitiatorRandom:      hx(initRand),
 		ResponderRandom:      hx(respRand),
 		InitialChainingKey:   hx(p.initiator.chainingKey[:]),
@@ -192,12 +202,15 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 	}
 
 	// Redraw the seeds the two machines drew, in the order they drew
-	// them, and redo each KEM operation. Acts one and two carry the
-	// ephemeral key and their ciphertexts in the clear, which ties those to
-	// the run here; the readers must also end where the machines' did, so
-	// the seeds are the ones the run drew. The shared secrets and act
-	// four's ciphertext are tied to the run by the Lean check.
+	// them, and redo each KEM operation. Act one carries the nonce and the
+	// ephemeral key in the clear, and act two its ciphertext, which ties
+	// those to the run here; the readers must also end where the
+	// machines' did, so the seeds are the ones the run drew. The shared
+	// secrets and the encrypted ciphertexts of acts three and four are
+	// tied to the run by the Lean check.
 	initR, respR := shake(initRand), shake(respRand)
+	nonce := readN(t, initR, pskNonceSize)
+	v.InitiatorNonce = hx(nonce)
 	eSeed := readN(t, initR, s.KeySeedSize())
 	eph, err := s.DeriveKeyPair(eSeed)
 	require.NoError(t, err)
@@ -208,8 +221,8 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 		pk   kem.PublicKey
 		rand io.Reader
 	}{
-		{respStatic.Public(), initR},
 		{eph.Public(), respR},
+		{respStatic.Public(), initR},
 		{initStatic.Public(), respR},
 	}
 	for i, e := range encs {
@@ -217,9 +230,9 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 		ct, ss, err := s.Encapsulate(e.pk, seed)
 		require.NoError(t, err)
 
-		// Acts one and two carry their ciphertext in the clear.
-		if i < 2 {
-			require.True(t, bytes.Contains(mustHex(t, v.Acts[i].Act), ct))
+		// Act two carries its ciphertext in the clear.
+		if i == 0 {
+			require.True(t, bytes.Contains(mustHex(t, v.Acts[1].Act), ct))
 		}
 
 		v.Encapsulations = append(v.Encapsulations, vectorEncap{
@@ -229,8 +242,10 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 			SharedSecret: hx(ss),
 		})
 	}
-	require.True(t, bytes.Contains(mustHex(t, v.Acts[0].Act),
-		eph.Public().Bytes()))
+	actOne := mustHex(t, v.Acts[0].Act)
+	require.Equal(t, nonce, actOne[1:1+pskNonceSize])
+	require.Equal(t, eph.Public().Bytes(),
+		actOne[1+pskNonceSize:][:s.PublicKeySize()])
 	require.Equal(t, readN(t, p.initiator.rand, 32), readN(t, initR, 32))
 	require.Equal(t, readN(t, p.responder.rand, 32), readN(t, respR, 32))
 

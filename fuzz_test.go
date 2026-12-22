@@ -5,8 +5,9 @@ import (
 )
 
 // FuzzRecvActOne feeds arbitrary bytes to a responder's act one reader. It
-// must not panic, and it must never accept: a valid act one needs the
-// responder's static key and a tag only the encapsulating party can make.
+// must not panic, and it must never accept: a valid act one needs a tag
+// under a key derived from the responder's transport id, which the fuzzer
+// does not know.
 // The seed corpus holds an honest act and corruptions of it.
 func FuzzRecvActOne(f *testing.F) {
 	p := newPair(f, secp256k1MLKEM768, "fuzz act one")
@@ -18,7 +19,7 @@ func FuzzRecvActOne(f *testing.F) {
 	f.Add(append([]byte{testVersion}, make([]byte, len(honest)-1)...))
 
 	f.Fuzz(func(t *testing.T, act []byte) {
-		resp, err := NewMachine(p.params, false, p.respStatic, nil,
+		resp, err := NewResponder(p.params, p.respStatic,
 			shake([]byte("fuzz")))
 		if err != nil {
 			t.Fatal(err)
