@@ -34,6 +34,7 @@ docs/
     shared-key/      The joint model with pq-sphinx's onion under one key.
   formal/lean/       The Lean model of the handshake and its vector check.
   formal/easycrypt/  The EasyCrypt proof of initiator key secrecy.
+  formal/goose/      The Goose translation of the package and its body proofs.
   formal/vcvio/      The same games in VCVio, with three of its steps proved.
   adr/               Decision records, append-only numbering.
   raw/               Sources, or pointers to them. Read them, never edit.
@@ -155,6 +156,8 @@ make proverif  # the ProVerif model (needs ProVerif 2.05)
 make proverif-shared-key  # the joint model, about nine minutes
 make lean      # the Lean model and its vector check (needs elan)
 make easycrypt # the EasyCrypt proof (needs EasyCrypt and Alt-Ergo)
+make goose PERENNIAL=<perennial at 4b18a8f> # the Goose translation and proofs
+make vcvio     # the VCVio games (needs VCVio's packages in .lake)
 ```
 
 None of the formal targets is part of `make check`. Each one's README says

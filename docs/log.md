@@ -245,3 +245,13 @@ target from them. An axiom check in the build found only `propext`,
 build of the workspace's own modules took 30.7 seconds of wall time.
 `make vcvio` runs it and is not part of `make check`. `make doc-check` now
 skips `.lake` directories, which hold third-party Markdown.
+
+## [2026-12-21] change | The three formal workspaces merged and described
+
+The branches `goose-workspace` and `vcv-workspace` were merged into
+`lean-goose-vcv`. On the merged tree `make check`, `make lean`,
+`make goose PERENNIAL=../perennial-goose` (30.2 s) and `make vcvio` pass.
+The handoff, the README and AGENTS.md now describe both workspaces, and the
+handoff's next step is the Goose proofs of the acts and the five unproved
+VCVio steps.
+

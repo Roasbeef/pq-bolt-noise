@@ -9,9 +9,15 @@ points in libp521's 66-byte packed form, both secrets concatenated into
 MixKey ([ADR-003](adr/003-draft-hybrids-packed-p521.md)). The handshake now
 takes its own `KEM` interface, with `FromScheme` for pq-sphinx's schemes,
 and depends on libp521 at `88cba29`. The EasyCrypt proof was reworked so its
-secrecy rests on the ML-KEM half. Next, after that branch merges, is a byte
-exact Lean model with Goose and VCVio workspaces in libp521's layout. The
-dates below are those of the earlier runs unless a row says otherwise.
+secrecy rests on the ML-KEM half. That branch merged as pull request #21.
+On the branch `lean-goose-vcv`, the Lean model now runs the whole honest
+handshake against the vectors on a KEM that replays their recorded KEM
+outputs; `docs/formal/goose/` translates the package with Goose and proves
+five Go function bodies (`nonceBytes`, `advance`, `checkAct`, `expect`,
+`finish`) with Perennial, two of them against the model; and
+`docs/formal/vcvio/` restates the EasyCrypt games in VCVio and proves three
+of their eight steps. The dates below are those of the earlier runs unless a
+row says otherwise.
 
 Date: 2026-12-07, with updates on 2026-12-08 and 2026-12-09. Everything
 below is committed and pushed on `main`, which was at `701be30` (the merge
@@ -39,6 +45,8 @@ targets and a ProVerif model.
 | Joint symbolic model | `docs/formal/proverif/shared-key/` | One static KEM key used by this handshake and pq-sphinx's onion. Ten variants; `make proverif-shared-key`. |
 | Lean model | `docs/formal/lean/` | The handshake with stage-indexed state; functional theorems and a check against the vectors. `make lean`. |
 | EasyCrypt proof | `docs/formal/easycrypt/` | Initiator key secrecy, computational, classical, one session each side. `make easycrypt`. |
+| Goose workspace | `docs/formal/goose/` | The package translated by Goose at Perennial `4b18a8f`, Lean 4.34.1; body proofs of `nonceBytes`, `advance` (given `rotateKey`'s contract), `checkAct`, `expect`, `finish`, with an axiom audit. `make goose PERENNIAL=<checkout>`. |
+| VCVio workspace | `docs/formal/vcvio/` | The EasyCrypt games restated with VCVio `a67dc14`, Lean 4.36.0; `hop_final`, `hopA` and `hop_sched` proved, the other five steps stated, the theorem assembled from them as hypotheses. `make vcvio`. |
 | Decision | `docs/adr/001-pqxk-four-acts.md` | Accepted for the draft; not ruled on by the owner. |
 | Decision | `docs/adr/002-noise-draft-x1kmlkem.md` | Accepted by the owner, 2026-12-21. |
 | Decision | `docs/adr/003-draft-hybrids-packed-p521.md` | Accepted by the owner, 2026-12-21. |
@@ -65,6 +73,8 @@ with no `replace` directive.
 | Joint ProVerif results with one static key | `make proverif-shared-key` on 2026-12-08, ProVerif 2.05, 554 seconds, every variant matched, as its README records. Not rerun at the merge. Symbolic only; see `docs/formal/proverif/shared-key/README.md`. |
 | Lean theorems | `make lean` on 2026-12-08 at the merge, exit 0. Correctness (conditional on KEM round trips), transcript agreement, rejection of altered acts (conditional on named collision and forgery events), and the nonce and rekey schedule, over abstract primitives. Hash chain, split and transport checked against `testdata/vectors.json`, and since 2026-12-21 the whole honest run: all eight act functions on a KEM that replays the vectors' recorded KEM outputs give the four Go acts byte for byte (the KEM's own answers are checked on the Go side). No security property. See `docs/formal/lean/README.md`. |
 | EasyCrypt lemma | `make easycrypt` on 2026-12-08 at the merge, exit 0. `initiator_key_secrecy_delta`: with one initiator and one responder session, against a classical adversary holding every secret key except the responder's static key, the initiator's transport keys at acceptance cannot be told from random, up to the KEM's IND-CCA advantage, two HKDF assumptions and twice the KEM's failure probability. Nothing on authentication, forward secrecy or the responder's keys. See `docs/formal/easycrypt/README.md`. |
+| Goose proofs | `make goose PERENNIAL=../perennial-goose` on 2026-12-21 on the merged branch, exit 0, 30.2 s with Perennial built. The translation is regenerated and compared byte for byte; the audit rejects any axiom beyond Lean's three. Trusted: the Go semantics, the translator, the bodies of `crypto/cipher`, `chacha20poly1305` and `hkdf`, `rotateKey`'s contract, and the package globals' initial values. See `docs/formal/goose/README.md`. |
+| VCVio proofs | `make vcvio` on 2026-12-21 on the merged branch, exit 0. Three game steps proved; `hop_kem`, `hopB` to `hopE` stated, not proved, so the secrecy bound is not a theorem of this workspace. See `docs/formal/vcvio/README.md`. |
 | Spec and code agree | One read-only review in fresh context compared each act step by step and found no disagreement. |
 
 The one check without its own failing test: in `RecvActFour`, the tag check
@@ -178,17 +188,21 @@ by URI, which is the node URI format item below.
    computational joint statement is the gap to close.
 4. A `net.Conn` wrapper in the style of brontide's, if the package is to be
    tried inside lnd.
-5. A byte-exact Lean model of `machine.go`, a `lean-goose/` workspace that
-   translates the package with Goose and proves its bodies against the model,
-   and a `lean-vcv/` workspace with the key-secrecy game in VCVio, in
-   libp521's layout and pins. The owner asked for this as the pull request
-   after the draft hybrids. Exit: the three builds pass from a script, with
-   their limits stated.
+5. Extend the Goose proofs from the helpers to the acts: `rotateKey` against
+   HKDF's contract, the symmetric state, then `GenActOne` through
+   `RecvActFour` against the act functions the vector check runs. Exit: each
+   act's spec in `docs/formal/goose/Audit.lean`, `make goose` passing.
+   In VCVio, prove `hop_kem` and `hopB` to `hopE`, so the secrecy bound
+   stands without hypotheses. Exit: `initiator_key_secrecy` with no Hop
+   hypothesis in `docs/formal/vcvio/PqNoiseVCV/Axioms.lean`.
 6. Extend the EasyCrypt proof towards authentication, and then towards a
    channel-security statement that includes the responder's first flight. Exit: lemmas checked by
    `make easycrypt` with their limits stated in its README.
 
 The formal gates, none part of `make check`: `make proverif` (ProVerif 2.05,
 under a minute), `make proverif-shared-key` (ProVerif 2.05, about nine
-minutes), `make lean` (Lean `v4.36.0` through elan, seconds), and
-`make easycrypt` (EasyCrypt with Alt-Ergo, seconds).
+minutes), `make lean` (Lean `v4.36.0` through elan, seconds),
+`make easycrypt` (EasyCrypt with Alt-Ergo, seconds), `make goose
+PERENNIAL=<checkout at 4b18a8f>` (about 30 seconds once Perennial is built),
+and `make vcvio` (VCVio's packages must be present; about 31 seconds once
+they are built).

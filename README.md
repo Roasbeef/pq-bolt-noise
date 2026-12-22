@@ -172,9 +172,14 @@ Proven in Lean ([the handshake in Lean](docs/formal/lean/README.md)), as
 functional statements over abstract primitives and not as security
 properties: correctness given KEM round trips, transcript agreement,
 rejection of altered acts unless a named hash collision or AEAD forgery
-occurs, and the transport nonce and rekey schedule. The model's hash chain,
-split and transport encryption are also checked against
-`testdata/vectors.json`.
+occurs, and the transport nonce and rekey schedule. The model is also run
+against `testdata/vectors.json`: the whole honest handshake, on a KEM that
+replays the vectors' recorded KEM outputs, gives the Go acts byte for byte,
+and its transport encryption gives the Go messages. Five Go function bodies
+are proved against the model or their own specs with Goose and Perennial
+([the Goose workspace](docs/formal/goose/README.md)), and the EasyCrypt games
+are restated in VCVio with three of their eight steps proved
+([the VCVio workspace](docs/formal/vcvio/README.md)).
 
 Proven in EasyCrypt ([the EasyCrypt proof](docs/formal/easycrypt/README.md)),
 computationally and for classical adversaries only: with one initiator and
@@ -257,8 +262,8 @@ scripts/         The doc check.
 docs/
   spec/          The draft wire format.
   adr/           Decision records.
-  formal/        The ProVerif models, the Lean model and the EasyCrypt
-                 proof, each with its runner.
+  formal/        The ProVerif models, the Lean model, the EasyCrypt proof,
+                 and the Goose and VCVio workspaces, each with its runner.
   raw/           Sources, or pointers to them.
   wiki/          Concept, implementation and source pages.
   design.md      The design draft.
