@@ -121,7 +121,7 @@ theorem wp_checkAct (l : Loc) (m : Machine) (dm : DFrac) (p : Params) (dp : DFra
       rw [z0]
       rfl
     wp_if_destruct
-    · ihave Hm : l ↦{dm} m $$ [symmetricState params initiator rand localStatic localEphemeral
+    · ihave Hm : l ↦{dm} m $$ [symmetricState params initiator rand localStatic id localEphemeral
           remoteStatic remoteEphemeral step peerAuthenticated sendCipher recvCipher bodyLen]
       · iapply typedPointsto_combine _ _ _ hl
         simp only [TypedPointsto.typedPointstoDef]
@@ -154,7 +154,7 @@ theorem wp_checkAct (l : Loc) (m : Machine) (dm : DFrac) (p : Params) (dp : DFra
         iapply checkAct_args _ name ever _ _ _ _ _ (fmt.IntArgValue.uint8 b0)
           (fmt.IntArgValue.uint8 p.version') (by decide)
         iexact HVerE
-      ihave Hm : l ↦{dm} m $$ [symmetricState params initiator rand localStatic localEphemeral
+      ihave Hm : l ↦{dm} m $$ [symmetricState params initiator rand localStatic id localEphemeral
           remoteStatic remoteEphemeral step peerAuthenticated sendCipher recvCipher bodyLen]
       · iapply typedPointsto_combine _ _ _ hl
         simp only [TypedPointsto.typedPointstoDef]
@@ -183,7 +183,7 @@ theorem wp_checkAct (l : Loc) (m : Machine) (dm : DFrac) (p : Params) (dp : DFra
         (fmt.IntArgValue.int size) (by decide)
       iexact HSizeE
     wp_auto
-    ihave Hm : l ↦{dm} m $$ [symmetricState params initiator rand localStatic localEphemeral
+    ihave Hm : l ↦{dm} m $$ [symmetricState params initiator rand localStatic id localEphemeral
         remoteStatic remoteEphemeral step peerAuthenticated sendCipher recvCipher bodyLen]
     · iapply typedPointsto_combine _ _ _ hl
       simp only [TypedPointsto.typedPointstoDef]

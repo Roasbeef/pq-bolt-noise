@@ -6,6 +6,7 @@ public import GeneratedProof.crypto.cipher
 public import Perennial.GeneratedProof.crypto.rand
 public import Perennial.GeneratedProof.crypto.sha256
 public import Perennial.GeneratedProof.encoding.binary
+public import GeneratedProof.encoding.hex
 public import Perennial.GeneratedProof.errors
 public import Perennial.GeneratedProof.fmt
 public import GeneratedProof.github_com.roasbeef.pq_sphinx.kem
@@ -249,6 +250,7 @@ noncomputable instance Machine_typed_pointsto :
     "initiator" ∷ typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"initiator" l) v.initiator' dq ∗
     "rand" ∷ typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"rand" l) v.rand' dq ∗
     "localStatic" ∷ typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"localStatic" l) v.localStatic' dq ∗
+    "id" ∷ typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"id" l) v.id' dq ∗
     "localEphemeral" ∷ typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"localEphemeral" l) v.localEphemeral' dq ∗
     "remoteStatic" ∷ typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"remoteStatic" l) v.remoteStatic' dq ∗
     "remoteEphemeral" ∷ typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"remoteEphemeral" l) v.remoteEphemeral' dq ∗
@@ -343,6 +345,22 @@ noncomputable instance Machine_access_store_localStatic (l : Loc) (v : github_co
       (typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"localStatic" l) v.localStatic' (DFrac.own 1))
       (typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"localStatic" l) localStatic' (DFrac.own 1))
       (typedPointsto l v (DFrac.own 1)) (typedPointsto l ({ v with localStatic' := localStatic' } : github_com.roasbeef.pq_bolt_noise.Machine) (DFrac.own 1)) :=
+ by
+  solve_pointsto_access_struct
+
+noncomputable instance Machine_access_load_id (l : Loc) (v : github_com.roasbeef.pq_bolt_noise.Machine) (dq : DFrac) :
+    AccessStrict (PROP := IProp GF)
+      (typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"id" l) v.id' dq)
+      (typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"id" l) v.id' dq)
+      (typedPointsto l v dq) (typedPointsto l v dq) :=
+ by
+  solve_pointsto_access_struct
+
+noncomputable instance Machine_access_store_id (l : Loc) (v : github_com.roasbeef.pq_bolt_noise.Machine) (id' : github_com.roasbeef.pq_bolt_noise.TransportID) :
+    AccessStrict (PROP := IProp GF)
+      (typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"id" l) v.id' (DFrac.own 1))
+      (typedPointsto (structFieldRef github_com.roasbeef.pq_bolt_noise.Machine go!"id" l) id' (DFrac.own 1))
+      (typedPointsto l v (DFrac.own 1)) (typedPointsto l ({ v with id' := id' } : github_com.roasbeef.pq_bolt_noise.Machine) (DFrac.own 1)) :=
  by
   solve_pointsto_access_struct
 

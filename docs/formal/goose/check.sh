@@ -36,12 +36,12 @@ lake build Perennial.Proof.crypto.sha256.Base Perennial.Proof.crypto.rand.Base \
 deps=$(lake env printenv LEAN_PATH)
 export LEAN_PATH="$out:$deps"
 
-# The four packages Perennial has no model of are translated as
+# The five packages Perennial has no model of are translated as
 # declarations only (translate lists no function), so their bodies stay
 # outside the proofs. Their configs are in Code/. The kem config is
 # pq-sphinx's own, so its types and error variables are translated and
 # proofgen gives them real instances.
-external="crypto/cipher golang.org/x/crypto/chacha20poly1305 golang.org/x/crypto/hkdf github.com/roasbeef/pq-sphinx/kem"
+external="crypto/cipher encoding/hex golang.org/x/crypto/chacha20poly1305 golang.org/x/crypto/hkdf github.com/roasbeef/pq-sphinx/kem"
 roots=""
 for pkg in $external; do
     "$out/goose" -out "$out/Code" -configdir "$here/Code" -dir "$root" \
@@ -57,7 +57,7 @@ done
 # shellcheck disable=SC2086
 "$out/proofgen" -out "$out/GeneratedProof" -configdir "$here/Code" -dir "$root" \
     $roots -lean-root github.com/roasbeef/pq-bolt-noise= .
-for file in crypto/cipher golang_org/x/crypto/chacha20poly1305 golang_org/x/crypto/hkdf \
+for file in crypto/cipher encoding/hex golang_org/x/crypto/chacha20poly1305 golang_org/x/crypto/hkdf \
         github_com/roasbeef/pq_sphinx/kem github_com/roasbeef/pq_bolt_noise; do
     cmp "$here/Code/$file.lean" "$out/Code/$file.lean"
 done
@@ -76,7 +76,7 @@ compile() {
     mkdir -p "$out/$(dirname "$1")"
     lean -DwarningAsError=true --root="$here" -o "$out/$1.olean" "$here/$1.lean"
 }
-for file in crypto/cipher golang_org/x/crypto/chacha20poly1305 golang_org/x/crypto/hkdf \
+for file in crypto/cipher encoding/hex golang_org/x/crypto/chacha20poly1305 golang_org/x/crypto/hkdf \
         github_com/roasbeef/pq_sphinx/kem; do
     compile "Code/$file"
     compile "GeneratedProof/$file"
