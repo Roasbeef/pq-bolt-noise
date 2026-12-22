@@ -267,3 +267,14 @@ README's lead-in to its table. `TestVectors` now also requires both readers
 to end where the machines' did, so an extra draw fails `make check` and not
 only `make lean`; a late extra draw on the responder's reader fails it.
 
+## [2026-12-21] change | Mandatory hybrid suite and separate keys
+
+The owner ruled that the transport is fully hybrid, with
+`ML-KEM-768+P521packed` mandatory, and that the static transport key is a
+separate key pair from the pq-sphinx onion key. Recorded in ADR-004. Updated
+the spec's "Not yet specified" list, the handoff, the open questions page
+(the one-key entry and the hybrid entry removed, the version byte entry
+narrowed), the node keys, KEM requirements and security properties pages,
+the joint ProVerif model's README and the root README. The version byte stays
+unassigned. No code or vectors change.
+

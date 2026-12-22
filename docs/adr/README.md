@@ -18,3 +18,6 @@ what follows from it, and what was considered and not done.
 - [003](003-draft-hybrids-packed-p521.md): hybrids follow the Noise ML-KEM
   draft's format with libp521's packed P-521 points, behind a `KEM`
   interface of this repository with byte-slice secrets.
+- [004](004-mandatory-hybrid-separate-keys.md): `ML-KEM-768+P521packed` is
+  the mandatory suite, and the static transport key is separate from the
+  onion key.

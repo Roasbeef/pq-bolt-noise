@@ -2,7 +2,7 @@
 title: Open questions
 type: questions
 updated: 2026-12-21
-sources: [docs/adr/003-draft-hybrids-packed-p521.md, docs/adr/002-noise-draft-x1kmlkem.md, docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
+sources: [docs/adr/004-mandatory-hybrid-separate-keys.md, docs/adr/003-draft-hybrids-packed-p521.md, docs/adr/002-noise-draft-x1kmlkem.md, docs/next.md, docs/design.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, docs/formal/easycrypt/README.md, README.md, docs/raw/2026-12-07-pq-noise-paper.md]
 ---
 
 # Open questions
@@ -14,22 +14,6 @@ it belongs on, record it under [adr/](../adr/README.md) if it has lasting
 consequences, and delete the entry here.
 
 ## Owner decisions
-
-**One static KEM key or two.** Whether the transport static KEM key is also
-the pq-sphinx onion key. One key saves a public key (1,184 bytes for
-ML-KEM-768) in every `node_announcement`. The design draft recommends one
-key, conditional on modelling it, because an IND-CCA KEM stays secure under a
-decapsulation oracle and the two protocols derive keys under different
-labels. A joint ProVerif model with one key used by both protocols finds no
-attack; without the key separation and with the onion's replay tag
-published, it breaks responder authentication. That is symbolic only, and
-joint security in a computational model is unproven. Blocks: the layout of
-`node_announcement` and the choice of key types. Discussed in
-[node keys](concepts/node-keys-and-discovery.md), the design draft's "Node
-identity and keys", [next.md](../next.md) and the
-[joint model's README](../formal/proverif/shared-key/README.md). The choice
-is the owner's.
-Tracked in [#1](https://github.com/Roasbeef/pq-bolt-noise/issues/1).
 
 **Node URI format.** XK needs the responder's whole public key before act
 one. Gossip supplies it (owner ruling of 2026-12-07), so the open case is a
@@ -46,11 +30,11 @@ flow for unannounced nodes. Discussed in
 ADR-001.
 Tracked in [#2](https://github.com/Roasbeef/pq-bolt-noise/issues/2).
 
-**Mandatory suite and version byte.** No suite is assigned and no version
-byte is reserved. The vectors use version 1 as a placeholder. A version other
+**Version byte of the mandatory suite.** The mandatory suite is
+`ML-KEM-768+P521packed` ([ADR-004](../adr/004-mandatory-hybrid-separate-keys.md)),
+but no version byte is reserved. The vectors use version 1 as a placeholder. A version other
 than 0 makes a BOLT 8 node fail on the first byte of act one and lets a
-node that speaks both protocols tell them apart. The transport should use the
-suite the onion uses, so this is tied to the same open decision in pq-sphinx.
+node that speaks both protocols tell them apart.
 The Lean and EasyCrypt work found independently that the version byte is
 compared but never hashed into the transcript (`transcript_version` in the
 [Lean model](../formal/lean/README.md)). With one suite that is harmless,
@@ -129,15 +113,7 @@ timing argument in the spec is not measured. Blocks: any deployment claim.
 Discussed in the README and the spec.
 Tracked in [#9](https://github.com/Roasbeef/pq-bolt-noise/issues/9).
 
-**Which hybrid is mandatory.** Settled on 2026-12-21 that the transport's
-own hybrids follow the Noise ML-KEM draft's format with libp521's packed
-P-521 points ([ADR-003](../adr/003-draft-hybrids-packed-p521.md)). Still open:
-whether `ML-KEM-768+P521packed`, ML-KEM-768 alone or something else is the
-mandatory suite, and whether pq-sphinx's curve-first hybrids should stay
-usable over the transport at all. They still work through `FromScheme`.
-What the hybrid adds against a broken ML-KEM is argued, not proven: the
-EasyCrypt proof rests on the ML-KEM half alone. See
-[KEM requirements](concepts/kem-requirements.md).
+
 
 **Dual-stack negotiation.** How a node that speaks both BOLT 8 and this
 protocol chooses between them. The version byte is the only mechanism the

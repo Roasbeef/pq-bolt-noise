@@ -572,8 +572,8 @@ says nothing about authentication, forward secrecy or the responder's keys,
 and its own page lists which suites it applies to. A joint ProVerif model
 ([docs/formal/proverif/shared-key](../formal/proverif/shared-key/README.md))
 uses one static KEM key for this handshake and pq-sphinx's onion and finds
-no cross-protocol attack in the symbolic model; the computational question
-is open. As a limit of these analyses and not a rule of this document:
+no cross-protocol attack in the symbolic model; ADR-004 keeps the two keys
+separate, so that sharing is not part of this protocol. As a limit of these analyses and not a rule of this document:
 because the responder may send transport messages in the same flight as
 act four, a key indistinguishability statement can hold only up to the
 initiator's acceptance, before either transport key has encrypted
@@ -639,10 +639,8 @@ decision recorded in [ADR-001](../adr/001-pqxk-four-acts.md), and the first in
 
 ## Not yet specified
 
-- Which suite is mandatory, and its version byte. Tied to the same open
-  decision in pq-sphinx.
-- Whether the transport static key is also the onion key of pq-sphinx, or a
-  second key.
+- The version byte of the mandatory suite, `ML-KEM-768+P521packed`
+  ([ADR-004](../adr/004-mandatory-hybrid-separate-keys.md)).
 - How the responder's static key reaches the initiator outside gossip: a
   node URI carrying the whole key, or a hash of it.
 - How a node that speaks both BOLT #8 and this protocol chooses between
