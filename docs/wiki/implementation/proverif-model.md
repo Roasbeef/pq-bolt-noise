@@ -21,7 +21,7 @@ it does not cover the Go code. The full account is the directory's
 
 ## Running it
 
-`make proverif` runs `run.sh`, which checks fourteen variants and compares
+`make proverif` runs `run.sh`, which checks fifteen variants and compares
 each one's `RESULT` lines with the file of the same name in `expected/`.
 Each of the four models (`trace.pv`, `hiding.pv`, `idsecret.pv`,
 `scan.pv`) runs under a KEM that rejects implicitly and one that rejects
@@ -71,6 +71,10 @@ The broken variants each fail the matching property:
 | `hiding-broken-clear-static` | Act three's static key in the clear | Identity hiding cannot be proved |
 | `idsecret-broken-clear-static` | The same, in `idsecret.pv` | The initiator's key reaches the attacker |
 | `scan-broken-no-psk` | No pre-shared key, as in plain `X1X1mlkem` | The unannounced responder's key reaches the attacker, and it answers acts one the attacker made |
+
+A fifteenth variant, `reach-implicit` (`reach.pv`), is not a broken model. It
+checks that the act-two query compares hashes from the same point of the
+handshake, so a revert of that fix changes its expected results.
 
 Three further variants were tried and dropped because they did not finish
 in ten minutes; the README lists them.

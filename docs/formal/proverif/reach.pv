@@ -1,0 +1,27 @@
+(* A check that the act-two query of trace.pv is false for a real reason.
+   An earlier draft gave IAct2 the hash after act two, which no RAct2
+   carries, so trace.pv's IAct2 ==> RAct2 was false on every trace, the
+   honest ones included. Here the first query asks whether the two events
+   can carry the same act one hash at all, and the second whether IAct2
+   carries the hash of the initiator's own act one. Both answers change if
+   the event goes back to the later hash. *)
+
+free skR: skey [private].
+free skI: skey [private].
+
+(* Expected false: an initiator's IAct2 and the honest responder's RAct2
+   can carry the same act one hash. *)
+query h: bitstring;
+    event(IAct2(tid(pk(skR)), h)) && event(RAct2(tid(pk(skR)), h)).
+
+(* Expected true: IAct2 carries the hash of the initiator's own act one. *)
+query h: bitstring;
+    event(IAct2(tid(pk(skR)), h)) ==> event(IAct1(tid(pk(skR)), h)).
+
+process
+    out(c, pk(skR));
+    out(c, pk(skI));
+    (
+        (! in(c, idX: bitstring); Initiator(skI, idX))
+        | (! Responder(skR))
+    )

@@ -11,8 +11,10 @@ event IAct1(bitstring, bitstring).
    hash h after it, and sent act two. *)
 event RAct2(bitstring, bitstring).
 
-(* An initiator accepted act two for transport id idR, with handshake hash
-   h after it, and is about to send act three. *)
+(* An initiator accepted act two for transport id idR, for the act one it
+   sent with handshake hash h after it, and is about to send act three. The
+   hash is act one's, the same one RAct2 carries, so a query can ask whether
+   the honest responder answered that act one. *)
 event IAct2(bitstring, bitstring).
 
 (* The responder with transport id idR sent act four, final handshake hash
@@ -75,7 +77,7 @@ let Initiator(skI: skey, idX: bitstring) =
     (* The received key must be the one the transport id names, before
        anything about the initiator is sent. *)
     if idOk(spk, idX) then
-    event IAct2(idX, h5);
+    event IAct2(idX, h2);
 
     (* Act three: -> skem, s *)
     new r3: rand;

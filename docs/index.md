@@ -25,9 +25,9 @@ history is in [log.md](log.md).
 - [ProVerif model](formal/proverif/README.md): the model of X1X1psk0+mlkem: what is modelled, the queries, the broken variants, and what is abstracted.
 - [Joint ProVerif model with one static key](formal/proverif/shared-key/README.md): the X1Kmlkem handshake and pq-sphinx's onion under one KEM key, symbolic, kept on the old pattern on purpose.
 - [Lean model](formal/lean/README.md): functional theorems over abstract primitives and a check against the vectors, for X1X1psk0+mlkem. No security property.
-- [EasyCrypt proof](formal/easycrypt/README.md): initiator key secrecy, computational and classical, for X1Kmlkem and not yet ported.
+- [EasyCrypt proof](formal/easycrypt/README.md): initiator key secrecy, computational and classical, for X1X1psk0+mlkem.
 - [Goose workspace](formal/goose/README.md): the Go package translated to Lean by Goose, with Perennial proofs of Go function bodies, for X1X1psk0+mlkem. Functional, not security.
-- [VCVio workspace](formal/vcvio/README.md): the EasyCrypt games restated in Lean with VCVio, for X1Kmlkem and not yet ported. Not a proof that the protocol is secure.
+- [VCVio workspace](formal/vcvio/README.md): three of the EasyCrypt game steps restated in Lean with VCVio, the rest as hypotheses. Not a proof that the protocol is secure.
 
 ## Wiki: start here
 

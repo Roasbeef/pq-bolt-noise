@@ -654,8 +654,13 @@ protocol secure.** The [Lean model](../formal/lean/README.md) proves
 functional statements over abstract primitives and no security property. The
 [EasyCrypt proof](../formal/easycrypt/README.md) and the
 [VCVio workspace](../formal/vcvio/README.md) are about key secrecy for one
-session on each side. Both were written for draft 0's `X1Kmlkem` and are not
-yet ported, so as of this draft they say nothing about this pattern. A
+session on each side against a classical adversary: EasyCrypt bounds the
+initiator's key secrecy by the IND-CCA security of the ML-KEM half, two HKDF
+assumptions and second-preimage resistance of the transport id, and VCVio
+restates three of its game steps in Lean. The bound does not apply as stated
+to the mandatory suite, since P-521 key generation can reject a seed, and
+reaches ML-KEM alone only through an argued instance; the EasyCrypt README
+says which lemma applies to which suite. A
 [joint ProVerif model](../formal/proverif/shared-key/README.md) of one key
 shared with pq-sphinx's onion analyses a configuration ADR-004 rules out.
 

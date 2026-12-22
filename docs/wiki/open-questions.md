@@ -82,9 +82,10 @@ key is public. Nobody has checked whether the paper's computational analysis
 covers a pre-shared key, a public one, or this framing, and the paper's
 pseudocode for pqXX (Algorithm 17) has not been compared with the pattern
 line by line. The proofs in the paper were not read here. The Noise ML-KEM
-draft has no proof. The [EasyCrypt proof](../formal/easycrypt/README.md) was
-written for draft 0's `X1Kmlkem` and is being ported to the new pattern; its
-README says what it covers. Blocks: any claim of computational security.
+draft has no proof. The [EasyCrypt proof](../formal/easycrypt/README.md)
+covers one property, the initiator's key secrecy, and its README says it
+does not claim the paper's proof covers `psk0` or the nonce. Blocks: any
+claim of computational security.
 Discussed in [security properties](concepts/security-properties.md) and the
 spec. Tracked in [#6](https://github.com/Roasbeef/pq-bolt-noise/issues/6).
 
@@ -143,11 +144,11 @@ sizes](concepts/act-sizes.md) and [next.md](../next.md). Tracked in
 [#12](https://github.com/Roasbeef/pq-bolt-noise/issues/12).
 
 **The formal workspaces other than ProVerif.** The [Lean
-model](../formal/lean/README.md) and the [Goose
-workspace](../formal/goose/README.md) are ported to the new pattern. The
-[EasyCrypt proof](../formal/easycrypt/README.md) and the [VCVio
-workspace](../formal/vcvio/README.md) are still of draft 0's `X1Kmlkem` and
-not yet ported; each README says what it covers.
+model](../formal/lean/README.md), the [EasyCrypt
+proof](../formal/easycrypt/README.md), the [Goose
+workspace](../formal/goose/README.md) and the [VCVio
+workspace](../formal/vcvio/README.md) are ported to the new pattern; each
+README says what it covers.
 Issues [#23](https://github.com/Roasbeef/pq-bolt-noise/issues/23) (Goose
 proofs of `rotateKey` and the acts) and
 [#24](https://github.com/Roasbeef/pq-bolt-noise/issues/24) (the VCVio game
