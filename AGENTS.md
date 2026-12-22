@@ -156,7 +156,7 @@ make vectors   # rewrite testdata/vectors.json, deliberately
 make proverif  # the ProVerif model (needs ProVerif 2.05)
 make proverif-shared-key  # the joint model, about nine minutes
 make lean      # the Lean model and its vector check (needs elan)
-make easycrypt # the EasyCrypt proof (needs EasyCrypt and Alt-Ergo)
+make easycrypt # the EasyCrypt proof (needs EasyCrypt, Alt-Ergo and Z3)
 make goose PERENNIAL=<perennial at 4b18a8f> # the Goose translation and proofs
 make vcvio     # the VCVio games (needs VCVio's packages in .lake)
 ```

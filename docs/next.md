@@ -1,7 +1,8 @@
 # Handoff
 
-Date: 2026-12-21. The baseline is `main` after the pull request that
-implemented ADR-005, on top of `0e1ebc8` (the merge of #27). The handshake
+Date: 2026-12-22. The baseline is `main` after the pull request that ported
+the EasyCrypt and VCVio work, on top of `90a8145` (the merge of #28, which
+implemented ADR-005). The handshake
 is the Noise ML-KEM draft's `X1X1psk0+mlkem`, with the hash of the
 responder's transport key as the pre-shared key and the node URI's id
 (ADR-005). The hybrids are the draft's over packed P-521 (ADR-003).
@@ -21,12 +22,12 @@ do not assume.
 | Vectors | `testdata/vectors.json` | ML-KEM-768, DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768, ML-KEM-768+P521packed, with the transport id and act one's nonce. |
 | Draft vectors | `testdata/noise-mlkem-draft.json` | Four of the draft's `X1X1psk0+mlkem` vectors. |
 | Draft hybrids | `hybrid/`, `kem.go` | The Noise draft's ML-KEM+P-521 construction with packed points. |
-| ProVerif | `docs/formal/proverif/` | Rewritten for the new pattern: fourteen variants, all matching. |
+| ProVerif | `docs/formal/proverif/` | Rewritten for the new pattern: fourteen variants, all matching. The act-two query was fixed after review to compare act one's hash on both sides. |
 | Joint symbolic model | `docs/formal/proverif/shared-key/` | Still of `X1Kmlkem`, on purpose, on pinned copies of the old libraries. Ten variants, all matching. |
 | Lean model | `docs/formal/lean/` | Ported: correctness, transcript agreement, rejection of altered acts and of a key that does not match the id, and the vector replay. |
 | Goose workspace | `docs/formal/goose/` | Ported: the translation is regenerated, and the five body proofs and the axiom audit pass. |
-| EasyCrypt proof | `docs/formal/easycrypt/` | **Not ported.** Still of `X1Kmlkem`; a port is in progress for the next pull request. |
-| VCVio workspace | `docs/formal/vcvio/` | **Not ported.** Restates the EasyCrypt games of `X1Kmlkem`; follows the EasyCrypt port. |
+| EasyCrypt proof | `docs/formal/easycrypt/` | Ported, no admit: initiator key secrecy for one session per side, under IND-CCA of the ML-KEM half, the Dual and Mu HKDF assumptions, and second-preimage resistance of the transport id. Needs Alt-Ergo and Z3. |
+| VCVio workspace | `docs/formal/vcvio/` | Ported: three game steps proved, five stated as hypotheses, no sorry. |
 | Decisions | `docs/adr/` | ADR-001 to ADR-005, with ADR-005 implemented. |
 
 ## What was verified, and how
@@ -43,11 +44,15 @@ do not assume.
 | Joint ProVerif results | `make proverif-shared-key` on 2026-12-21, 1,076.74 s with other jobs running, all ten matched, on the `X1Kmlkem` libraries. |
 | Lean theorems | `make lean` on 2026-12-21, exit 0. Over abstract primitives; no security property. |
 | Goose proofs | `make goose PERENNIAL=../perennial-goose` on 2026-12-21, exit 0. |
+| EasyCrypt proof | `make easycrypt` on 2026-12-22, all five files ok, 38.7 s wall. Removing the transport id check in `HS.i2` makes `Secrecy.ec` fail at line 846, checked by hand; the README lists four more mutations, run once by the porter. |
+| VCVio theorems | `make vcvio` on 2026-12-22, exit 0; the axiom audit shows only `propext`, `Classical.choice` and `Quot.sound`. |
 | The passive watcher's cost | Measured, not in the repository: testing one recorded act one against one transport id took about 3.3 µs on one core of the development machine. |
 
-Not run for this pull request: `make easycrypt` and `make vcvio`, since
-neither workspace is ported. The 33-check mutation pass of the first draft
-was not redone for the new acts; the mutations above were run by hand.
+The 33-check mutation pass of the first draft was not redone for the new
+acts; the Go mutations above were run by hand. The last full `make
+proverif` ran on a machine loaded by other jobs: eleven variants matched,
+and the other three hit the ten-minute limit and matched when rerun alone
+(394 to 423 s each).
 
 ## Rulings
 
@@ -68,8 +73,8 @@ The [open questions page](wiki/open-questions.md) has each item in full.
   tested against every known id) needs anything.
 - Gaps in the evidence: whether Post Quantum Noise's pqXX analysis covers a
   public pre-shared key (#6), no independent implementation (#7), timing
-  and zeroization (#9), the unported EasyCrypt and VCVio work, and the
-  unfinished Goose and VCVio proofs (#23, #24).
+  and zeroization (#9), and the unfinished Goose and VCVio proofs (#23,
+  #24, filed against the old pattern).
 - Not designed: a `net.Conn` wrapper (#8), dual-stack negotiation (#11), and
   any cookie against a peer that knows the id (#12).
 - In pq-lightning-gossip, how an unannounced node's node id is bound to its
@@ -77,19 +82,14 @@ The [open questions page](wiki/open-questions.md) has each item in full.
 
 ## What to do next
 
-1. Port the EasyCrypt proof to `X1X1psk0+mlkem`: the reduction moves from
-   act one's ciphertext to act three's, under a chaining key the adversary
-   can compute. Then restate the VCVio games to match. Exit: `make
-   easycrypt` and `make vcvio` pass and both READMEs describe the new
-   pattern.
-2. Owner review of the rest of ADR-001 and the spec's choices table (#5).
-3. An independent implementation that consumes `testdata/vectors.json`.
+1. Owner review of the rest of ADR-001 and the spec's choices table (#5).
+2. An independent implementation that consumes `testdata/vectors.json`.
    Exit: it reproduces every field.
-4. Reserve the mandatory suite's version byte and regenerate the vectors on
+3. Reserve the mandatory suite's version byte and regenerate the vectors on
    purpose. Exit: the spec names it and `make check` passes.
-5. A `net.Conn` wrapper in the style of brontide's, if the package is to be
+4. A `net.Conn` wrapper in the style of brontide's, if the package is to be
    tried inside lnd.
-6. Extend the Goose proofs from the helpers to the acts, starting with the
+5. Extend the Goose proofs from the helpers to the acts, starting with the
    id check in `recvActTwo`.
 
 The formal gates, none part of `make check`: `make proverif` (ProVerif

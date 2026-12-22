@@ -139,10 +139,10 @@ wrapper are left to the caller.
 |---|---|---|
 | Go tests | Every scheme completes; altered, truncated, reordered and forged acts are rejected; four of the Noise draft's `X1X1psk0+mlkem` vectors and BOLT 8's message encryption vectors are reproduced; 99.7% statement coverage of the handshake package, and two fuzz targets | No one else has consumed this repository's own vectors |
 | [ProVerif](docs/formal/proverif/README.md) | Mutual authentication, secrecy, forward secrecy, initiator identity hiding, and that a responder whose id is unknown never gives out its key, with broken variants that fail | Symbolic: every primitive is ideal |
-| [EasyCrypt](docs/formal/easycrypt/README.md) | For draft 0's `X1Kmlkem`: the initiator's transport keys at acceptance are indistinguishable from random, for ML-KEM alone, from its IND-CCA security and two HKDF assumptions | Not yet ported to `X1X1psk0+mlkem`, so it says nothing about the current handshake; one session per side, classical adversary; nothing on authentication, forward secrecy or the responder's keys |
+| [EasyCrypt](docs/formal/easycrypt/README.md) | The initiator's transport keys at acceptance are indistinguishable from random, for ML-KEM alone, from its IND-CCA security, two HKDF assumptions and second-preimage resistance of the transport id | One session per side, classical adversary; nothing on authentication, forward secrecy or the responder's keys |
 | [Lean](docs/formal/lean/README.md) | Correctness, transcript agreement and rejection of altered acts, over abstract primitives; the model replays the Go vectors byte for byte | No security property |
 | [Goose](docs/formal/goose/README.md) | Five Go function bodies meet their specs | The act functions aren't proven yet |
-| [VCVio](docs/formal/vcvio/README.md) | Three of the EasyCrypt proof's eight game steps, restated in Lean, for `X1Kmlkem` | Not yet ported, and the bound isn't a theorem there yet |
+| [VCVio](docs/formal/vcvio/README.md) | Three of the EasyCrypt proof's game steps, restated in Lean | The other five are hypotheses, so the bound isn't a theorem there yet |
 
 None of this is a security proof of the protocol. Post Quantum Noise proves
 its patterns in a computational model, and its pqXX has this pattern's tokens without the pre-shared key; nobody has

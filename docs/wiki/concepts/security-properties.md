@@ -70,10 +70,14 @@ workspace](../../formal/goose/README.md) are ported to `X1X1psk0+mlkem`.
 Both are functional statements over abstract primitives, not security
 properties: Lean shows the acts agree and refuse altered input, and a key
 whose id differs, and Goose proves some of the Go function bodies. The
-[EasyCrypt proof](../../formal/easycrypt/README.md) and the [VCVio
-workspace](../../formal/vcvio/README.md), one computational key secrecy
-property, are still of draft 0's `X1Kmlkem` and say nothing about the
-current pattern until they are ported. Each README says what it covers.
+[EasyCrypt proof](../../formal/easycrypt/README.md) is ported too. For one
+session on each side and a classical adversary, it bounds the initiator's
+key secrecy at acceptance by the IND-CCA security of the ML-KEM half, two
+HKDF assumptions (one of them, Dual, new with this pattern, since act
+three's salt is a chaining key the adversary can compute) and
+second-preimage resistance of the transport id. The [VCVio
+workspace](../../formal/vcvio/README.md) restates three of its game steps in
+Lean and takes the rest as hypotheses. Each README says what it covers.
 
 As a limit of any such analysis and not a rule of the spec: because the
 responder may send transport messages with act four, a key

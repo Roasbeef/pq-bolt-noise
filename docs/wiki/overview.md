@@ -57,11 +57,10 @@ The tests, the fuzz targets, the vectors and the ProVerif model are
 described on the [testing](implementation/testing.md) and [ProVerif
 model](implementation/proverif-model.md) pages; the ProVerif model was
 rewritten for the current pattern. The other formal pieces under
-`docs/formal/` are a Lean model and a [Goose
-workspace](../formal/goose/README.md), both ported to the current pattern,
-and an EasyCrypt proof and a [VCVio workspace](../formal/vcvio/README.md),
-both still of `X1Kmlkem` and not yet ported; each README says what it
-covers. A
+`docs/formal/` (a Lean model, an EasyCrypt proof, a [Goose
+workspace](../formal/goose/README.md) and a [VCVio
+workspace](../formal/vcvio/README.md)) are all ported to the current
+pattern; each README says what it covers. A
 joint ProVerif model with one static key shared with pq-sphinx's onion
 stays on `X1Kmlkem` on purpose. Nothing about the protocol's security is
 proven. The ProVerif models are symbolic and treat every primitive as

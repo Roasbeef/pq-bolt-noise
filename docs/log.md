@@ -403,3 +403,23 @@ the Goose workspace were ported (`make lean` and `make goose` pass); Goose
 needed `newMachine` to copy the id through a local and a declarations-only
 `encoding/hex`. The EasyCrypt proof and the VCVio workspace are not ported
 yet; the README, the spec and the VCVio README say so.
+
+## [2026-12-22] change | EasyCrypt and VCVio ported, and the act-two query fixed
+
+The EasyCrypt proof is ported to `X1X1psk0+mlkem` with no admit, and `make
+easycrypt` passes (38.7 s wall). The reduction now goes through act three's
+ciphertext, under a chaining key the adversary can compute, so the fixed-salt
+`Ikm` assumption became `Dual`, the bound gained a second-preimage term on
+the transport id, and one chain level was dropped. The development now needs
+Z3 as well as Alt-Ergo. Removing the id check in the game makes `Secrecy.ec`
+fail at line 846. The VCVio workspace restates the same games, three steps
+proved and five as hypotheses, and `make vcvio` passes with only Lean's three
+axioms.
+
+Review of the previous change found that ProVerif's act-two query compared
+the hash after act two with the hash after act one, so it was false for
+every trace. `IAct2` now carries act one's hash. All fourteen variants match:
+eleven in a full run on a loaded machine, and three rerun alone after hitting
+the ten-minute limit. The README, the spec, the index, the overview, the
+security properties and open questions pages, AGENTS.md and next.md now
+describe both ports.
