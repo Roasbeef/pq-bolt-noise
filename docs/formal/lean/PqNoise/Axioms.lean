@@ -31,6 +31,10 @@ open PqNoise
 #guard_msgs in
 #print axioms handshake_transcript
 
+/-- info: 'PqNoise.handshake_transcript_peers' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms handshake_transcript_peers
+
 /-- info: 'PqNoise.transcript_binds' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms transcript_binds
@@ -58,6 +62,10 @@ open PqNoise
 /-- info: 'PqNoise.recvAct1_rejects' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms recvAct1_rejects
+
+/-- info: 'PqNoise.recvAct2_wrong_id' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms recvAct2_wrong_id
 
 /-- info: 'PqNoise.recvAct4_rejects' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in

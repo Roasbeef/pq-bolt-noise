@@ -89,11 +89,11 @@ func (p *pair) reset(t tb) {
 	t.Helper()
 
 	var err error
-	p.initiator, err = NewMachine(p.params, true, p.initStatic,
-		p.respStatic.Public(), shake(p.initRandSeed))
+	p.initiator, err = NewInitiator(p.params, p.initStatic,
+		NewTransportID(p.respStatic.Public()), shake(p.initRandSeed))
 	require.NoError(t, err)
 
-	p.responder, err = NewMachine(p.params, false, p.respStatic, nil,
+	p.responder, err = NewResponder(p.params, p.respStatic,
 		shake(p.respRandSeed))
 	require.NoError(t, err)
 }

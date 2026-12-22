@@ -38,6 +38,8 @@ structure Vector where
   respKeySeed : String
   initiatorStatic : String
   responderStatic : String
+  responderId : String
+  nonce : String
   ephSeed : String
   ephemeral : String
   encs : List Encap

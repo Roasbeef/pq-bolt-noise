@@ -1,8 +1,8 @@
 ---
 title: "Source: BOLT 8"
 type: source
-updated: 2026-12-07
-sources: [docs/raw/2026-12-07-bolt8-transport.md]
+updated: 2026-12-21
+sources: [docs/raw/2026-12-07-bolt8-transport.md, docs/spec/pq-transport.md]
 ---
 
 # Source: BOLT 8
@@ -17,5 +17,6 @@ which `TestBolt8TransportVectors` reproduces. That is the evidence for the
 [symmetric layer](../concepts/bolt8-symmetric-layer.md) being BOLT 8's. BOLT 8's
 handshake vectors are not used, since the handshake they cover is replaced.
 The spec's "Differences from BOLT #8" table is the place to see what changes:
-the protocol name, four acts for three, act contents, when the initiator is
-authenticated, and the version byte.
+the protocol name, what the initiator needs in advance (a 32-byte transport
+id in place of a 33-byte public key), four acts for three, act contents,
+when each side is authenticated, and the version byte.

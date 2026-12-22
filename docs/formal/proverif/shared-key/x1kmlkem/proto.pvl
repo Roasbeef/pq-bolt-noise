@@ -1,0 +1,149 @@
+(* Copied from ../proto.pvl at commit e1c1473, the X1Kmlkem handshake, with
+   only this comment added, so that the joint model keeps running on the
+   pattern it was built for. *)
+
+(* The two roles of X1Kmlkem, act by act as docs/spec/pq-transport.md writes
+   them. Loaded after prims.pvl, a KEM library and a protocol library
+   (spec.pvl or a broken-*.pvl), and shared by the trace model pqxk.pv and
+   the equivalence model hiding.pv. *)
+
+(* The responder with static key pkR sent act two, with handshake hash h
+   after it. *)
+event RAct2(bitstring, bitstring).
+
+(* An initiator verified act two from the responder with static key pkR,
+   with handshake hash h after it. From here it treats the responder as
+   authenticated. *)
+event IAccR(bitstring, bitstring).
+
+(* An initiator with static key pkI finished the handshake with the
+   responder with static key pkR, final handshake hash h, and is about to
+   send its first transport message. *)
+event ISend(bitstring, bitstring, bitstring).
+
+(* The responder with static key pkR accepted the initiator's static key
+   pkI, final handshake hash h. *)
+event RAccI(bitstring, bitstring, bitstring).
+
+(* An initiator sent message m to the responder with static key pkR. *)
+event SentI(bitstring, bitstring).
+
+(* The responder sent message m to the initiator with static key pkI, in
+   the handshake with final hash h. *)
+event SentR(bitstring, bitstring, bitstring).
+
+(* The initiator with static key skI, connecting to the responder whose
+   static public key it holds as pkX. *)
+let Initiator(skI: skey, pkX: bitstring) =
+    let h0 = H(H(hname, prologue), pkX) in
+
+    (* Act one: -> e, skem *)
+    new eSk: skey;
+    let epk = pk(eSk) in
+    let h1 = H(h0, epk) in
+    new r1: rand;
+    let ct1 = encap(pkX, r1) in
+    let ss1 = kemss(pkX, r1) in
+    let h2 = H(h1, ct1) in
+    let ck1 = mix1ck(hname, ss1) in
+    let k1 = mix1k(hname, ss1) in
+    let t1 = aenc(k1, n0, h2, empty) in
+    let h3 = H(h2, t1) in
+    out(c, (ver, epk, ct1, t1));
+
+    (* Act two: <- ekem *)
+    in(c, (=ver, ct2: bitstring, t2: bitstring));
+    let h4 = H(h3, ct2) in
+    let ss2 = decap(eSk, ct2) in
+    let ck2 = hkck(ck1, ss2) in
+    let k2 = hkk(ck1, ss2) in
+    if tag2ok(k2, h4, t2) then
+    let h5 = H(h4, t2) in
+    event IAccR(pkX, h5);
+
+    (* Act three: -> s *)
+    let c3 = sealStatic(k2, h5, pk(skI)) in
+    let h6 = H(h5, c3) in
+    let t3 = aenc(k2, n2, h6, empty) in
+    let h7 = H(h6, t3) in
+    out(c, (ver, c3, t3));
+
+    (* Act four: <- skem *)
+    in(c, (=ver, c4: bitstring, t4: bitstring));
+    let ct4 = adec(k2, n3, h7, c4) in
+    let h8 = H(h7, c4) in
+    let ss4 = decap(skI, ct4) in
+    let ck3 = mix4ck(ck2, ss4) in
+    let k3 = mix4k(ck2, ss4) in
+    if adec(k3, n0, h8, t4) = empty then
+    let h9 = H(h8, t4) in
+
+    (* Split, and the first transport message. *)
+    let kIR = split1(ck3) in
+    event ISend(pk(skI), pkX, h9);
+    new msgI: bitstring;
+    event SentI(pkX, msgI);
+    out(c, frame(kIR, msgI)).
+
+(* The responder with static key skR. It answers any initiator. *)
+let Responder(skR: skey) =
+    let pkR = pk(skR) in
+    let h0 = H(H(hname, prologue), pkR) in
+
+    (* Act one. *)
+    in(c, (=ver, epk: bitstring, ct1: bitstring, t1: bitstring));
+    let h1 = H(h0, epk) in
+    let h2 = H(h1, ct1) in
+    let ss1 = decap(skR, ct1) in
+    let ck1 = mix1ck(hname, ss1) in
+    let k1 = mix1k(hname, ss1) in
+    if adec(k1, n0, h2, t1) = empty then
+    let h3 = H(h2, t1) in
+
+    (* Act two. *)
+    new r2: rand;
+    let ct2 = encap(epk, r2) in
+    let ss2 = kemss(epk, r2) in
+    let h4 = H(h3, ct2) in
+    let ck2 = hkck(ck1, ss2) in
+    let k2 = hkk(ck1, ss2) in
+    let t2 = aenc(k2, n0, h4, empty) in
+    let h5 = H(h4, t2) in
+    event RAct2(pkR, h5);
+    out(c, (ver, ct2, t2));
+
+    (* Act three. *)
+    in(c, (=ver, c3: bitstring, t3: bitstring));
+    let spk = openStatic(k2, h5, c3) in
+    let h6 = H(h5, c3) in
+    if adec(k2, n2, h6, t3) = empty then
+    let h7 = H(h6, t3) in
+
+    (* Act four. *)
+    new r4: rand;
+    let ct4 = encap(spk, r4) in
+    let ss4 = kemss(spk, r4) in
+    let c4 = aenc(k2, n3, h7, ct4) in
+    let h8 = H(h7, c4) in
+    let ck3 = mix4ck(ck2, ss4) in
+    let k3 = mix4k(ck2, ss4) in
+    let t4 = aenc(k3, n0, h8, empty) in
+    let h9 = H(h8, t4) in
+    out(c, (ver, c4, t4));
+
+    let kIR = split1(ck3) in
+    let kRR = split2(ck3) in
+    if earlyAccept(spk) then
+        event RAccI(spk, pkR, h9)
+    else (
+        (* The responder's first message, in the flight of act four. *)
+        new msgR: bitstring;
+        event SentR(spk, h9, msgR);
+        out(c, frame(kRR, msgR))
+    ) | (
+        (* The initiator is authenticated by its first message. *)
+        in(c, (hdr: bitstring, body: bitstring));
+        let l = adec(kIR, n0, empty, hdr) in
+        let m = adec(kIR, n1, empty, body) in
+        event RAccI(spk, pkR, h9)
+    ).

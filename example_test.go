@@ -14,24 +14,23 @@ import (
 func Example() {
 	params, _ := pqnoise.NewParams(1, pqnoise.FromScheme(kem.MLKEM768))
 
-	// Each node has a static KEM key. The initiator knows the
-	// responder's public key in advance.
+	// Each node has a static KEM key. The initiator knows only the
+	// responder's transport id, the 32-byte hash a URI carries.
 	initKey, _ := kem.GenerateKey(kem.MLKEM768, rand.Reader)
 	respKey, _ := kem.GenerateKey(kem.MLKEM768, rand.Reader)
+	id := pqnoise.NewTransportID(respKey.Public())
 
-	initiator, _ := pqnoise.NewMachine(params, true, initKey,
-		respKey.Public(), rand.Reader)
-	responder, _ := pqnoise.NewMachine(params, false, respKey, nil,
-		rand.Reader)
+	initiator, _ := pqnoise.NewInitiator(params, initKey, id, rand.Reader)
+	responder, _ := pqnoise.NewResponder(params, respKey, rand.Reader)
 
 	act1, _ := initiator.GenActOne()
-	_ = responder.RecvActOne(act1)
+	_ = responder.RecvActOne(act1) // The initiator knew the id.
 	act2, _ := responder.GenActTwo()
-	_ = initiator.RecvActTwo(act2) // The responder is authenticated.
+	_ = initiator.RecvActTwo(act2) // The key matches the id.
 	act3, _ := initiator.GenActThree()
 	_ = responder.RecvActThree(act3)
 	act4, _ := responder.GenActFour()
-	err := initiator.RecvActFour(act4)
+	err := initiator.RecvActFour(act4) // The responder is authenticated.
 	fmt.Println("handshake:", err)
 
 	// The responder may send its first message in the flight of act

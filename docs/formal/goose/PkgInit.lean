@@ -11,7 +11,7 @@ import Perennial.Proof.errors.Base
 
 /-!
 The package predicates. Perennial supplies those of the standard library
-packages. The four packages translated as declarations only have no
+packages. The five packages translated as declarations only have no
 initializer to reason about, so their predicate is `True`, as libp521 does
 for crypto/sha3. The predicate of pqnoise is `True` as well. The proofs that
 read its package variables, the error paths of `checkAct` and `expect`, take
@@ -30,6 +30,11 @@ variable [sem : go.Semantics] [package_sem : github_com.roasbeef.pq_bolt_noise.A
 instance : IsPkgInit (IProp GF) pkg_id.crypto.cipher :=
   define_is_pkg_init iprop(True)
 instance : GetIsPkgInitWf (IProp GF) pkg_id.crypto.cipher :=
+  build_get_is_pkg_init_wf
+
+instance : IsPkgInit (IProp GF) pkg_id.encoding.hex :=
+  define_is_pkg_init iprop(True)
+instance : GetIsPkgInitWf (IProp GF) pkg_id.encoding.hex :=
   build_get_is_pkg_init_wf
 
 instance : IsPkgInit (IProp GF) pkg_id.golang_org.x.crypto.chacha20poly1305 :=

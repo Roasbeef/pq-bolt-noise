@@ -4,7 +4,7 @@
    whose extract step is HMAC-SHA256 keyed by that chaining key; for the
    first act the chaining key is SHA-256 of the protocol name. The two
    schedules therefore key HMAC differently, and each derivation here is
-   its own one-way function, unrelated to hkck and hkk in ../prims.pvl. *)
+   its own one-way function, unrelated to hkck and hkk in x1kmlkem/prims.pvl. *)
 
 fun rho(bitstring): key.
 fun mu(bitstring): key.

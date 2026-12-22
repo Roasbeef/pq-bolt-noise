@@ -4,10 +4,10 @@
 // The file holds two kinds of data. The vectors of testdata/vectors.json,
 // copied field by field, with the public key and ciphertext sizes of each
 // vector's KEM added from kem.ByName. And known answers for the two
-// symmetric primitives the Lean harness implements, HKDF-SHA256 and
-// ChaCha20-Poly1305, computed here with golang.org/x/crypto on fixed inputs
-// that cross the 64-byte block boundary of ChaCha20 and the 16-byte block
-// boundary of Poly1305.
+// symmetric primitives the Lean harness implements, HKDF-SHA256 with two
+// and with three outputs and ChaCha20-Poly1305, computed here with
+// golang.org/x/crypto on fixed inputs that cross the 64-byte block boundary
+// of ChaCha20 and the 16-byte block boundary of Poly1305.
 //
 // The KEM is not run on the Lean side. Instead each vector carries every
 // output the KEM gave in its run (the key seeds and public keys, and each
@@ -98,16 +98,25 @@ type vector struct {
 	InitiatorStatic  string `json:"initiator_static"`
 	ResponderStatic  string `json:"responder_static"`
 
+	// ResponderTransportID is the responder's transport id, act one's
+	// pre-shared key, in hex.
+	ResponderTransportID string `json:"responder_transport_id"`
+
+	// InitiatorNonce is act one's nonce, in hex.
+	InitiatorNonce string `json:"initiator_nonce"`
+
 	// InitiatorEphemeralSeed and InitiatorEphemeral are the ephemeral key
 	// seed and public key, in hex.
 	InitiatorEphemeralSeed string `json:"initiator_ephemeral_seed"`
 	InitiatorEphemeral     string `json:"initiator_ephemeral"`
 
-	// Encapsulations are those of acts one, two and four.
+	// Encapsulations are those of acts two, three and four: to the
+	// initiator's ephemeral key, to the responder's static key, and to the
+	// initiator's static key.
 	Encapsulations []vectorEncap `json:"encapsulations"`
 
-	// InitialChainingKey and InitialHandshakeHash are ck and h before act
-	// one, in hex.
+	// InitialChainingKey and InitialHandshakeHash are ck and h after the
+	// protocol name and the prologue, before act one, in hex.
 	InitialChainingKey   string `json:"initial_chaining_key"`
 	InitialHandshakeHash string `json:"initial_handshake_hash"`
 
@@ -158,6 +167,8 @@ func writeVectors(w io.Writer, vs []vector) error {
 		fmt.Fprintf(w, "    respKeySeed := %q,\n", v.ResponderKeySeed)
 		fmt.Fprintf(w, "    initiatorStatic := %q,\n", v.InitiatorStatic)
 		fmt.Fprintf(w, "    responderStatic := %q,\n", v.ResponderStatic)
+		fmt.Fprintf(w, "    responderId := %q,\n", v.ResponderTransportID)
+		fmt.Fprintf(w, "    nonce := %q,\n", v.InitiatorNonce)
 		fmt.Fprintf(w, "    ephSeed := %q,\n", v.InitiatorEphemeralSeed)
 		fmt.Fprintf(w, "    ephemeral := %q,\n", v.InitiatorEphemeral)
 		fmt.Fprintln(w, "    encs := [")
@@ -209,7 +220,8 @@ func writeVectors(w io.Writer, vs []vector) error {
 	return nil
 }
 
-// writeKATs writes known answers for HKDF-SHA256 and ChaCha20-Poly1305.
+// writeKATs writes known answers for HKDF-SHA256, with two and with three
+// outputs, and ChaCha20-Poly1305.
 func writeKATs(w io.Writer) error {
 	hx := hex.EncodeToString
 
@@ -234,6 +246,28 @@ func writeKATs(w io.Writer) error {
 		}
 		fmt.Fprintf(w, "  (%q, %q,\n   %q,\n   %q)%s\n", hx(c.salt),
 			hx(c.ikm), hx(out[:32]), hx(out[32:]), sep)
+	}
+	fmt.Fprintln(w, "]")
+	fmt.Fprintln(w)
+
+	// The same inputs with three outputs, as mixKeyAndHash reads them.
+	fmt.Fprintln(w, "/-- HKDF-SHA256 known answers with three outputs: salt, "+
+		"ikm, the three parts. -/")
+	fmt.Fprintln(w, "def hkdf3KATs : List (String × String × String × "+
+		"String × String) := [")
+	for i, c := range hkdfCases {
+		r := hkdf.New(sha256.New, c.ikm, c.salt, nil)
+		var out [96]byte
+		if _, err := io.ReadFull(r, out[:]); err != nil {
+			return err
+		}
+		sep := ","
+		if i == len(hkdfCases)-1 {
+			sep = ""
+		}
+		fmt.Fprintf(w, "  (%q, %q,\n   %q,\n   %q,\n   %q)%s\n",
+			hx(c.salt), hx(c.ikm), hx(out[:32]), hx(out[32:64]),
+			hx(out[64:]), sep)
 	}
 	fmt.Fprintln(w, "]")
 	fmt.Fprintln(w)

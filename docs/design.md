@@ -1,7 +1,8 @@
 # pq-bolt-noise: design draft
 
-Date: 2026-12-07. Status: superseded by the spec and ADRs 001 to 004;
-kept for its reasoning. Nothing here is proven.
+Date: 2026-12-07. Status: superseded by the spec and ADRs 001 to 005;
+kept for its reasoning. Nothing here is proven. Since ADR-005 the handshake
+is `X1X1psk0+mlkem`, not the pqXK this draft describes.
 
 The wire format this draft led to is specified in
 [spec/pq-transport.md](spec/pq-transport.md), implemented in the package at
@@ -197,7 +198,10 @@ key and fetch the key in the clear first. Or carry a hash and run the pqXX
 pattern, where the responder sends its key during the handshake. The last
 two give up a property BOLT 8 has today: a responder never reveals its
 identity to a peer that does not already know it. Recommendation: full key
-in the URI, keep XK only.
+in the URI, keep XK only. (Superseded 2026-12-21: the URI carries
+the transport id, the hash of the transport key, and the handshake is
+`X1X1mlkem` with `psk0`, which keeps that property. See
+[ADR-005](adr/005-connect-by-node-id.md).)
 
 ## What the KEM must provide
 

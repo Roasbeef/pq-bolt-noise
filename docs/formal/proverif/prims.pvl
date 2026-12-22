@@ -1,4 +1,4 @@
-(* Primitives shared by every variant of the X1Kmlkem model.
+(* Primitives shared by every variant of the X1X1psk0+mlkem model.
 
    Everything here is an ideal symbolic primitive. Hashes and key
    derivations are one-way functions with no algebra, the AEAD is perfect,
@@ -33,6 +33,16 @@ fun H(bitstring, bitstring): bitstring.
    next temporary key. Each is its own one-way function of both inputs. *)
 fun hkck(bitstring, bitstring): bitstring.
 fun hkk(bitstring, bitstring): key.
+
+(* MixKeyAndHash, for the pre-shared key: the next chaining key and the
+   value mixed into the handshake hash. Its third output, a temporary key, is
+   replaced by the MixKey of the nonce r before anything is encrypted, so it
+   is left out. *)
+fun hk3ck(bitstring, bitstring): bitstring.
+fun hk3h(bitstring, bitstring): bitstring.
+
+(* The transport id: the tagged hash of a static public key. *)
+fun tid(bitstring): bitstring.
 
 (* Split: the two outputs of HKDF(ck, empty), the initiator's and the
    responder's transport keys. *)

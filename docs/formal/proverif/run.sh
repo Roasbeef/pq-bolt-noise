@@ -18,14 +18,20 @@ cd "$(dirname "$0")"
 
 # Each variant is a name, a KEM library, a protocol library and a model.
 variants=(
-	"spec-implicit kem-implicit spec pqxk"
-	"spec-explicit kem-explicit spec pqxk"
-	"broken-no-tag2 kem-implicit broken-no-tag2 pqxk"
-	"broken-no-skem4 kem-implicit broken-no-skem4 pqxk"
-	"broken-accept-act3 kem-implicit broken-accept-act3 pqxk"
+	"spec-implicit kem-implicit spec trace"
+	"spec-explicit kem-explicit spec trace"
+	"broken-no-idcheck kem-implicit broken-no-idcheck trace"
+	"broken-accept-act3 kem-implicit broken-accept-act3 trace"
 	"hiding-implicit kem-implicit spec hiding"
 	"hiding-explicit kem-explicit spec hiding"
 	"hiding-broken-clear-static kem-implicit broken-clear-static hiding"
+	"idsecret-implicit kem-implicit spec idsecret"
+	"idsecret-explicit kem-explicit spec idsecret"
+	"idsecret-broken-no-idcheck kem-implicit broken-no-idcheck idsecret"
+	"idsecret-broken-clear-static kem-implicit broken-clear-static idsecret"
+	"scan-implicit kem-implicit spec scan"
+	"scan-explicit kem-explicit spec scan"
+	"scan-broken-no-psk kem-implicit broken-no-psk scan"
 )
 
 if [ -n "${PROVERIF:-}" ]; then

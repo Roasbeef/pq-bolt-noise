@@ -113,3 +113,16 @@ satisfies the ephemeral key's IND-1CCA requirement.
 **Mandatory SEEC.** The paper uses SEEC for all randomness. It is local and
 invisible on the wire, so the spec recommends it and the package offers a
 reader; it does not require it.
+
+## Second addendum, 2026-12-21
+
+[ADR-005](005-connect-by-node-id.md) reverses the choice against pqXX above,
+with a pre-shared key made from the node id to keep the responder from
+answering a peer that does not know it. It is not implemented yet.
+
+## Third addendum, 2026-12-21
+
+ADR-005 is implemented. The pattern is now `X1X1psk0+mlkem`, and the
+pre-shared key is the hash of the responder's transport key. The choices
+above about the symmetric layer, the KEM interface, one KEM for every role
+and SEEC still hold.

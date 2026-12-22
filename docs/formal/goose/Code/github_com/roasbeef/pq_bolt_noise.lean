@@ -6,9 +6,10 @@ public import Perennial.Code.crypto.sha256
 public import Perennial.Code.encoding.binary
 public import Code.golang_org.x.crypto.chacha20poly1305
 public import Code.golang_org.x.crypto.hkdf
+public import Code.encoding.hex
+public import Code.github_com.roasbeef.pq_sphinx.kem
 public import Perennial.Code.fmt
 public import Perennial.Code.io
-public import Code.github_com.roasbeef.pq_sphinx.kem
 public import Perennial.Code.crypto.rand
 public import Perennial.Code.errors
 public import Perennial.Code.strings
@@ -41,6 +42,11 @@ noncomputable def symmetricState.ty [GooseExts] [GoGlobalContext] : go.GoType :=
   (go.GoType.Named go!"github.com/roasbeef/pq-bolt-noise.symmetricState" [])
 
 attribute [irreducible] symmetricState.ty
+
+noncomputable def TransportID.ty [GooseExts] [GoGlobalContext] : go.GoType :=
+  (go.GoType.Named go!"github.com/roasbeef/pq-bolt-noise.TransportID" [])
+
+attribute [irreducible] TransportID.ty
 
 noncomputable def KEM.ty [GooseExts] [GoGlobalContext] : go.GoType :=
   (go.GoType.Named go!"github.com/roasbeef/pq-bolt-noise.KEM" [])
@@ -80,6 +86,15 @@ attribute [irreducible] SEECReader.ty
 
 @[reducible] noncomputable def keyRotationInterval [GooseExts] [GoGlobalContext] : val :=
   #(1000 : Int)
+
+@[reducible] noncomputable def TransportIDSize [GooseExts] [GoGlobalContext] : val :=
+  #(32 : Int)
+
+@[reducible] noncomputable def transportIDTag [GooseExts] [GoGlobalContext] : val :=
+  #(go!"lightning/transport_id")
+
+@[reducible] noncomputable def pskNonceSize [GooseExts] [GoGlobalContext] : val :=
+  #(16 : Int)
 
 @[reducible] noncomputable def stepActOne [GooseExts] [GoGlobalContext] : val :=
   #(W8 0)
@@ -132,6 +147,9 @@ noncomputable def ErrVersion [GooseExts] [GoGlobalContext] : GoString :=
 noncomputable def ErrAuth [GooseExts] [GoGlobalContext] : GoString :=
   go!"github.com/roasbeef/pq-bolt-noise.ErrAuth"
 
+noncomputable def ErrTransportID [GooseExts] [GoGlobalContext] : GoString :=
+  go!"github.com/roasbeef/pq-bolt-noise.ErrTransportID"
+
 noncomputable def ErrNotAuthenticated [GooseExts] [GoGlobalContext] : GoString :=
   go!"github.com/roasbeef/pq-bolt-noise.ErrNotAuthenticated"
 
@@ -159,6 +177,12 @@ noncomputable def ErrMaxMessageLength [GooseExts] [GoGlobalContext] : GoString :
 noncomputable def ErrBodyLength [GooseExts] [GoGlobalContext] : GoString :=
   go!"github.com/roasbeef/pq-bolt-noise.ErrBodyLength"
 
+noncomputable def NewTransportID [GooseExts] [GoGlobalContext] : GoString :=
+  go!"github.com/roasbeef/pq-bolt-noise.NewTransportID"
+
+noncomputable def transportIDOf [GooseExts] [GoGlobalContext] : GoString :=
+  go!"github.com/roasbeef/pq-bolt-noise.transportIDOf"
+
 noncomputable def FromScheme [GooseExts] [GoGlobalContext] : GoString :=
   go!"github.com/roasbeef/pq-bolt-noise.FromScheme"
 
@@ -171,8 +195,14 @@ noncomputable def generateKey [GooseExts] [GoGlobalContext] : GoString :=
 noncomputable def encapsulate [GooseExts] [GoGlobalContext] : GoString :=
   go!"github.com/roasbeef/pq-bolt-noise.encapsulate"
 
-noncomputable def NewMachine [GooseExts] [GoGlobalContext] : GoString :=
-  go!"github.com/roasbeef/pq-bolt-noise.NewMachine"
+noncomputable def NewInitiator [GooseExts] [GoGlobalContext] : GoString :=
+  go!"github.com/roasbeef/pq-bolt-noise.NewInitiator"
+
+noncomputable def NewResponder [GooseExts] [GoGlobalContext] : GoString :=
+  go!"github.com/roasbeef/pq-bolt-noise.NewResponder"
+
+noncomputable def newMachine [GooseExts] [GoGlobalContext] : GoString :=
+  go!"github.com/roasbeef/pq-bolt-noise.newMachine"
 
 noncomputable def NewParams [GooseExts] [GoGlobalContext] : GoString :=
   go!"github.com/roasbeef/pq-bolt-noise.NewParams"
@@ -186,7 +216,7 @@ noncomputable def NewSEECReader [GooseExts] [GoGlobalContext] : GoString :=
 /-- nonceBytes encodes the counter as BOLT 8 does: four zero bytes, then the
     counter as a 64-bit little-endian integer.
 
-    go: cipher.go:52:23 -/
+    go: cipher.go:53:23 -/
 noncomputable def cipherState.nonceBytes.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "c"
   (Lam BAnon
@@ -211,7 +241,7 @@ noncomputable def cipherState.nonceBytes.impl [GooseExts] [GoGlobalContext] : va
 /-- advance increments the nonce and rotates the key when the counter reaches
     the rotation interval.
 
-    go: cipher.go:61:23 -/
+    go: cipher.go:62:23 -/
 noncomputable def cipherState.advance.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "c"
   (Lam BAnon
@@ -230,7 +260,7 @@ noncomputable def cipherState.advance.impl [GooseExts] [GoGlobalContext] : val :
 /-- encrypt seals plaintext under the current key and nonce with ad as the
     associated data, appending the result to dst.
 
-    go: cipher.go:70:23 -/
+    go: cipher.go:71:23 -/
 noncomputable def cipherState.encrypt.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "c"
   (Lam "ad"
@@ -273,7 +303,7 @@ noncomputable def cipherState.encrypt.impl [GooseExts] [GoGlobalContext] : val :
     whether or not the tag verifies, as in BOLT 8; a caller that sees an error
     abandons the connection, so the state after a failure is never used.
 
-    go: cipher.go:82:23 -/
+    go: cipher.go:83:23 -/
 noncomputable def cipherState.decrypt.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "c"
   (Lam "ad"
@@ -326,7 +356,7 @@ noncomputable def cipherState.decrypt.impl [GooseExts] [GoGlobalContext] : val :
 
 /-- initializeKey installs key and resets the nonce.
 
-    go: cipher.go:91:23 -/
+    go: cipher.go:92:23 -/
 noncomputable def cipherState.initializeKey.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "c"
   (Lam "key"
@@ -358,7 +388,7 @@ noncomputable def cipherState.initializeKey.impl [GooseExts] [GoGlobalContext] :
 
 /-- initializeKeyWithSalt installs key and the salt used to rotate it.
 
-    go: cipher.go:100:23 -/
+    go: cipher.go:101:23 -/
 noncomputable def cipherState.initializeKeyWithSalt.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "c"
   (Lam "salt"
@@ -379,7 +409,7 @@ noncomputable def cipherState.initializeKeyWithSalt.impl [GooseExts] [GoGlobalCo
 /-- rotateKey replaces the salt and key with the two outputs of
     HKDF(salt, key), as BOLT 8 specifies.
 
-    go: cipher.go:107:23 -/
+    go: cipher.go:108:23 -/
 noncomputable def cipherState.rotateKey.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "c"
   (Lam BAnon
@@ -433,7 +463,7 @@ noncomputable def cipherState.rotateKey.impl [GooseExts] [GoGlobalContext] : val
     this package produces is longer than 32 bytes, so Noise's rule (hash a
     name longer than the hash output) and BOLT 8's (always hash) agree.
 
-    go: cipher.go:135:26 -/
+    go: cipher.go:136:26 -/
 noncomputable def symmetricState.initializeSymmetric.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "s"
   (Lam "protocolName"
@@ -457,7 +487,7 @@ noncomputable def symmetricState.initializeSymmetric.impl [GooseExts] [GoGlobalC
 /-- mixKey absorbs a shared secret: the chaining key and a new temporary key
     are the two outputs of HKDF(ck, input), and the nonce restarts at zero.
 
-    go: cipher.go:143:26 -/
+    go: cipher.go:144:26 -/
 noncomputable def symmetricState.mixKey.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "s"
   (Lam "input"
@@ -506,9 +536,81 @@ noncomputable def symmetricState.mixKey.impl [GooseExts] [GoGlobalContext] : val
   (App (Val (GoInstruction (GoStore _root_.Perennial.io.Reader.ty))) (Pair (Var "h") (Var "$r0"))))))))))
   (Val #()))))
 
+/-- mixKeyAndHash absorbs a pre-shared key, as Noise's MixKeyAndHash does:
+    the three outputs of HKDF(ck, input) are the next chaining key, a value
+    mixed into the handshake hash, and a new temporary key.
+
+    go: cipher.go:157:26 -/
+noncomputable def symmetricState.mixKeyAndHash.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "s"
+  (Lam "input"
+  (Seq (App (Val exceptionDo)
+  (Let "s" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType symmetricState.ty)))) (Var "s"))
+  (Let "input" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (Var "input"))
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (FuncResolve _root_.Perennial.crypto.sha256.New []))) (Val #()))
+  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "input"))
+  (Let "$a2" (Let "$s" (App (Val (GoInstruction (StructFieldRef symmetricState.ty go!"chainingKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType symmetricState.ty)))) (Var "s")))
+  (App (Val (GoInstruction (Slice (go.GoType.ArrayType 32 go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (Let "$a3" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
+  (App (App (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.golang_org.x.crypto.hkdf.New []))) (Val #())) (Var "$a0")) (Var "$a1")) (Var "$a2")) (Var "$a3"))))))
+  (Let "h" (App (Val (GoInstruction (GoAlloc _root_.Perennial.io.Reader.ty))) (App (Val (GoInstruction (GoZeroVal _root_.Perennial.io.Reader.ty))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "tempKey" (App (Val (GoInstruction (GoAlloc (go.GoType.ArrayType 32 go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.ArrayType 32 go.byte)))) (Val #())))
+  (Let "tempHash" (App (Val (GoInstruction (GoAlloc (go.GoType.ArrayType 32 go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.ArrayType 32 go.byte)))) (Val #())))
+  (Let "__p" (Let "$a0" (Let "$s" (App (Val (GoInstruction (StructFieldRef symmetricState.ty go!"chainingKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType symmetricState.ty)))) (Var "s")))
+  (App (Val (GoInstruction (Slice (go.GoType.ArrayType 32 go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.io.Reader.ty go!"Read"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (Var "h"))) (Var "$a0")))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "__p" (Let "$a0" (Let "$s" (Var "tempHash")
+  (App (Val (GoInstruction (Slice (go.GoType.ArrayType 32 go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.io.Reader.ty go!"Read"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (Var "h"))) (Var "$a0")))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "__p" (Let "$a0" (Let "$s" (Var "tempKey")
+  (App (Val (GoInstruction (Slice (go.GoType.ArrayType 32 go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.io.Reader.ty go!"Read"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (Var "h"))) (Var "$a0")))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doExecute)
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.ArrayType 32 go.byte)))) (Var "tempKey"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType symmetricState.ty) go!"initializeKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType symmetricState.ty)))) (Var "s"))) (Var "$a0"))))))
+  (App (Val doExecute)
+  (Let "$a0" (Let "$s" (Var "tempHash")
+  (App (Val (GoInstruction (Slice (go.GoType.ArrayType 32 go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType symmetricState.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType symmetricState.ty)))) (Var "s"))) (Var "$a0")))))))
+  (App (Val doExecute)
+  (Var "$r1")))))
+  (App (Val doExecute)
+  (Var "$r0"))))))))))
+  (App (Val doExecute)
+  (Var "$r1")))))
+  (App (Val doExecute)
+  (Var "$r0"))))))))))
+  (App (Val doExecute)
+  (Var "$r1")))))
+  (App (Val doExecute)
+  (Var "$r0"))))))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore _root_.Perennial.io.Reader.ty))) (Pair (Var "h") (Var "$r0"))))))))))
+  (Val #()))))
+
 /-- mixHash sets the handshake hash to SHA-256(h || data).
 
-    go: cipher.go:154:26 -/
+    go: cipher.go:170:26 -/
 noncomputable def symmetricState.mixHash.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "s"
   (Lam "data"
@@ -538,7 +640,7 @@ noncomputable def symmetricState.mixHash.impl [GooseExts] [GoGlobalContext] : va
 /-- encryptAndHash encrypts plaintext with the handshake hash as associated
     data and absorbs the ciphertext into the hash.
 
-    go: cipher.go:163:26 -/
+    go: cipher.go:179:26 -/
 noncomputable def symmetricState.encryptAndHash.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "s"
   (Lam "plaintext"
@@ -570,7 +672,7 @@ noncomputable def symmetricState.encryptAndHash.impl [GooseExts] [GoGlobalContex
 /-- decryptAndHash reverses encryptAndHash. The hash absorbs the ciphertext
     only if the tag verifies.
 
-    go: cipher.go:172:26 -/
+    go: cipher.go:188:26 -/
 noncomputable def symmetricState.decryptAndHash.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "s"
   (Lam "ciphertext"
@@ -631,7 +733,7 @@ noncomputable def symmetricState.decryptAndHash.impl [GooseExts] [GoGlobalContex
     responder to initiator. Both are salted with the chaining key for
     rotation.
 
-    go: cipher.go:186:26 -/
+    go: cipher.go:202:26 -/
 noncomputable def symmetricState.split.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "s"
   (Lam BAnon
@@ -700,6 +802,89 @@ noncomputable def symmetricState.split.impl [GooseExts] [GoGlobalContext] : val 
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore _root_.Perennial.io.Reader.ty))) (Pair (Var "h") (Var "$r0")))))))))
   (Pair (App (Val (GoInstruction (GoLoad cipherState.ty))) (Var "$res0")) (App (Val (GoInstruction (GoLoad cipherState.ty))) (Var "$res1"))))))))))
+
+/-- NewTransportID returns the transport id of a static public key.
+
+    go: id.go:34:6 -/
+noncomputable def NewTransportID.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "pub"
+  (Let "$res0" (App (Val (GoInstruction (GoAlloc TransportID.ty))) (App (Val (GoInstruction (GoZeroVal TransportID.ty))) (Val #())))
+  (Seq (App (Val exceptionDo)
+  (Let "pub" (App (Val (GoInstruction (GoAlloc _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "pub"))
+  (Let "$r0" (Let "$a0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "pub"))) (Val #()))
+  (App (App (Val (GoInstruction (FuncResolve transportIDOf []))) (Val #())) (Var "$a0")))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore TransportID.ty))) (Pair (Var "$res0") (Var "$r0"))))))))
+  (App (Val (GoInstruction (GoLoad TransportID.ty))) (Var "$res0")))))
+
+/-- transportIDOf hashes a public key's encoding.
+
+    go: id.go:39:6 -/
+noncomputable def transportIDOf.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "pub"
+  (Let "$res0" (App (Val (GoInstruction (GoAlloc TransportID.ty))) (App (Val (GoInstruction (GoZeroVal TransportID.ty))) (Val #())))
+  (Seq (App (Val exceptionDo)
+  (Let "pub" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (Var "pub"))
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (Convert go.string (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (Convert go.untypedString go.string))) (Val transportIDTag)))
+  (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.crypto.sha256.Sum256 []))) (Val #())) (Var "$a0")))
+  (Let "tag" (App (Val (GoInstruction (GoAlloc (go.GoType.ArrayType 32 go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.ArrayType 32 go.byte)))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.crypto.sha256.New []))) (Val #())) (Val #()))
+  (Let "h" (App (Val (GoInstruction (GoAlloc _root_.Perennial.hash.Hash.ty))) (App (Val (GoInstruction (GoZeroVal _root_.Perennial.hash.Hash.ty))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "id" (App (Val (GoInstruction (GoAlloc TransportID.ty))) (App (Val (GoInstruction (GoZeroVal TransportID.ty))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (App (Val (GoInstruction (GoLoad TransportID.ty))) (Var "id"))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore TransportID.ty))) (Pair (Var "$res0") (Var "$r0"))))))))
+  (App (Val doExecute)
+  (Let "$a0" (Let "$s" (Var "id")
+  (App (Val (GoInstruction (Slice TransportID.ty))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 0)))))
+  (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.hash.Hash.ty go!"Sum"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.hash.Hash.ty))) (Var "h"))) (Var "$a0"))))))))
+  (App (Val doExecute)
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "pub"))
+  (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.hash.Hash.ty go!"Write"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.hash.Hash.ty))) (Var "h"))) (Var "$a0")))))))
+  (App (Val doExecute)
+  (Let "$a0" (Let "$s" (Var "tag")
+  (App (Val (GoInstruction (Slice (go.GoType.ArrayType 32 go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.hash.Hash.ty go!"Write"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.hash.Hash.ty))) (Var "h"))) (Var "$a0")))))))
+  (App (Val doExecute)
+  (Let "$a0" (Let "$s" (Var "tag")
+  (App (Val (GoInstruction (Slice (go.GoType.ArrayType 32 go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.hash.Hash.ty go!"Write"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.hash.Hash.ty))) (Var "h"))) (Var "$a0")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore _root_.Perennial.hash.Hash.ty))) (Pair (Var "h") (Var "$r0")))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.ArrayType 32 go.byte)))) (Pair (Var "tag") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoLoad TransportID.ty))) (Var "$res0")))))
+
+/-- String returns the id in hex, as a URI writes it.
+
+    go: id.go:54:23 -/
+noncomputable def TransportID.String.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "id"
+  (Lam BAnon
+  (Let "$res0" (App (Val (GoInstruction (GoAlloc go.string))) (App (Val (GoInstruction (GoZeroVal go.string))) (Val #())))
+  (Seq (App (Val exceptionDo)
+  (Let "id" (App (Val (GoInstruction (GoAlloc TransportID.ty))) (Var "id"))
+  (Let "$r0" (Let "$a0" (Let "$s" (Var "id")
+  (App (Val (GoInstruction (Slice TransportID.ty))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.encoding.hex.EncodeToString []))) (Val #())) (Var "$a0")))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.string))) (Pair (Var "$res0") (Var "$r0"))))))))
+  (App (Val (GoInstruction (GoLoad go.string))) (Var "$res0"))))))
 
 /-- FromScheme returns s as a KEM.
 
@@ -1042,36 +1227,101 @@ noncomputable def encapsulate.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "seed") (Var "$r0"))))))))))))))))
   (Pair (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res1"))) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res2"))))))))))
 
-/-- NewMachine returns a Machine for one end of a connection.
+/-- NewInitiator returns a Machine for the end that opens a connection to the
+    responder named by remoteID. localStatic is this end's static key. rand
+    supplies every seed the handshake draws; nil means crypto/rand. Tests pass
+    a deterministic reader to reproduce the vectors.
 
-    localStatic is this end's static key. An initiator passes the responder's
-    static public key as remoteStatic; a responder passes nil, since it learns
-    the initiator's key in act three. rand supplies every seed the handshake
-    draws; nil means crypto/rand. Tests pass a deterministic reader to
-    reproduce the vectors.
-
-    go: machine.go:153:6 -/
-noncomputable def NewMachine.impl [GooseExts] [GoGlobalContext] : val :=
+    go: machine.go:170:6 -/
+noncomputable def NewInitiator.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "params"
-  (Lam "initiator"
   (Lam "localStatic"
-  (Lam "remoteStatic"
+  (Lam "remoteID"
   (Lam "rand"
   (Let "$res0" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.PointerType Machine.ty)))) (Val #())))
   (Let "$res1" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
   (Seq (App (Val exceptionDo)
   (Let "rand" (App (Val (GoInstruction (GoAlloc _root_.Perennial.io.Reader.ty))) (Var "rand"))
-  (Let "remoteStatic" (App (Val (GoInstruction (GoAlloc _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "remoteStatic"))
+  (Let "remoteID" (App (Val (GoInstruction (GoAlloc TransportID.ty))) (Var "remoteID"))
+  (Let "localStatic" (App (Val (GoInstruction (GoAlloc _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic"))
+  (Let "params" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Params.ty)))) (Var "params"))
+  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "params"))
+  (Let "$a1" (Val #true)
+  (Let "$a2" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic"))
+  (Let "$a3" (Var "remoteID")
+  (Let "$a4" (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (Var "rand"))
+  (App (App (App (App (App (App (Val (GoInstruction (FuncResolve newMachine []))) (Val #())) (Var "$a0")) (Var "$a1")) (Var "$a2")) (Var "$a3")) (Var "$a4")))))))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res1") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.PointerType Machine.ty)))) (Pair (Var "$res0") (Var "$r0")))))))))))))))
+  (Pair (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))))
+
+/-- NewResponder returns a Machine for the end that accepts a connection.
+    localStatic is this end's static key, whose transport id an initiator
+    must know. rand is as for NewInitiator.
+
+    go: machine.go:179:6 -/
+noncomputable def NewResponder.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "params"
+  (Lam "localStatic"
+  (Lam "rand"
+  (Let "$res0" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.PointerType Machine.ty)))) (Val #())))
+  (Let "$res1" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
+  (Seq (App (Val exceptionDo)
+  (Let "rand" (App (Val (GoInstruction (GoAlloc _root_.Perennial.io.Reader.ty))) (Var "rand"))
+  (Let "localStatic" (App (Val (GoInstruction (GoAlloc _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic"))
+  (Let "params" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Params.ty)))) (Var "params"))
+  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "params"))
+  (Let "$a1" (Val #false)
+  (Let "$a2" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic"))
+  (Let "$a3" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.PointerType TransportID.ty)))) (Val UntypedNil))
+  (Let "$a4" (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (Var "rand"))
+  (App (App (App (App (App (App (Val (GoInstruction (FuncResolve newMachine []))) (Val #())) (Var "$a0")) (Var "$a1")) (Var "$a2")) (Var "$a3")) (Var "$a4")))))))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res1") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.PointerType Machine.ty)))) (Pair (Var "$res0") (Var "$r0"))))))))))))))
+  (Pair (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1")))))))))
+
+/-- newMachine builds either end. remoteID is the initiator's target and nil
+    for a responder, which uses its own id.
+
+    go: machine.go:187:6 -/
+noncomputable def newMachine.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "params"
+  (Lam "initiator"
+  (Lam "localStatic"
+  (Lam "remoteID"
+  (Lam "rand"
+  (Let "$res0" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.PointerType Machine.ty)))) (Val #())))
+  (Let "$res1" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
+  (Seq (App (Val exceptionDo)
+  (Let "rand" (App (Val (GoInstruction (GoAlloc _root_.Perennial.io.Reader.ty))) (Var "rand"))
+  (Let "remoteID" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType TransportID.ty)))) (Var "remoteID"))
   (Let "localStatic" (App (Val (GoInstruction (GoAlloc _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic"))
   (Let "initiator" (App (Val (GoInstruction (GoAlloc go.bool))) (Var "initiator"))
   (Let "params" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Params.ty)))) (Var "params"))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "params"))))
-  (Let "scheme" (App (Val (GoInstruction (GoAlloc KEM.ty))) (App (Val (GoInstruction (GoZeroVal KEM.ty))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
   (Let "__p" (Let "$a0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty go!"Public"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic"))) (Val #()))) (Val #()))
-  (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"ParsePublicKey"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (Var "scheme"))) (Var "$a0")))
+  (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"ParsePublicKey"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "params"))))) (Var "$a0")))
   (Let "$ret0" (Fst (Var "__p"))
   (Let "$ret1" (Snd (Var "__p"))
   (Let "$r0" (Var "$ret0")
@@ -1081,18 +1331,18 @@ noncomputable def NewMachine.impl [GooseExts] [GoGlobalContext] : val :=
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "localPub"))
-  (Let "responderStatic" (App (Val (GoInstruction (GoAlloc _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (App (Val (GoInstruction (GoZeroVal _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Val #())))
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "localPub"))
+  (App (App (Val (GoInstruction (FuncResolve NewTransportID []))) (Val #())) (Var "$a0")))
+  (Let "id" (App (Val (GoInstruction (GoAlloc TransportID.ty))) (App (Val (GoInstruction (GoZeroVal TransportID.ty))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (GoAlloc Machine.ty))) (Let "$v0" (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "params"))
   (Let "$v1" (App (Val (GoInstruction (GoLoad go.bool))) (Var "initiator"))
   (Let "$v2" (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (Var "rand"))
   (Let "$v3" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic"))
-  (App (Val (GoInstruction (CompositeLiteral Machine.ty))) (LiteralValue [(KeyedElement (some (KeyField go!"params")) (ElementExpression (go.GoType.PointerType Params.ty) (Var "$v0"))), (KeyedElement (some (KeyField go!"initiator")) (ElementExpression go.bool (Var "$v1"))), (KeyedElement (some (KeyField go!"rand")) (ElementExpression _root_.Perennial.io.Reader.ty (Var "$v2"))), (KeyedElement (some (KeyField go!"localStatic")) (ElementExpression _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty (Var "$v3")))])))))))
+  (Let "$v4" (App (Val (GoInstruction (GoLoad TransportID.ty))) (Var "id"))
+  (App (Val (GoInstruction (CompositeLiteral Machine.ty))) (LiteralValue [(KeyedElement (some (KeyField go!"params")) (ElementExpression (go.GoType.PointerType Params.ty) (Var "$v0"))), (KeyedElement (some (KeyField go!"initiator")) (ElementExpression go.bool (Var "$v1"))), (KeyedElement (some (KeyField go!"rand")) (ElementExpression _root_.Perennial.io.Reader.ty (Var "$v2"))), (KeyedElement (some (KeyField go!"localStatic")) (ElementExpression _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty (Var "$v3"))), (KeyedElement (some (KeyField go!"id")) (ElementExpression TransportID.ty (Var "$v4")))]))))))))
   (Let "m" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.PointerType Machine.ty)))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
@@ -1108,9 +1358,6 @@ noncomputable def NewMachine.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore (go.GoType.PointerType Machine.ty)))) (Pair (Var "$res0") (Var "$r0")))))))))
   (App (Val doExecute)
-  (Let "$a0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "responderStatic"))) (Val #()))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
-  (App (Val doExecute)
   (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GlobalVarAddr lightningPrologue))) (Val #())))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
   (App (Val doExecute)
@@ -1122,48 +1369,16 @@ noncomputable def NewMachine.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore _root_.Perennial.io.Reader.ty))) (Pair (App (Val (GoInstruction (StructFieldRef Machine.ty go!"rand"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$r0")))))
   (App (Val doExecute)
   (Val #()))))))
-  (If (App (Val (GoInstruction (GoLoad go.bool))) (Var "initiator"))
-  (Let "$r0" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "responderStatic"))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (App (Val (GoInstruction (StructFieldRef Machine.ty go!"remoteStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$r0")))))
-  (App (Val doExecute)
-  (Val #()))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore (go.GoType.PointerType Machine.ty)))) (Pair (Var "m") (Var "$r0")))))))))
   (If (App (Val (GoInstruction (GoLoad go.bool))) (Var "initiator"))
-  (Let "__p" (Let "$a0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "remoteStatic"))) (Val #()))
-  (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"ParsePublicKey"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (Var "scheme"))) (Var "$a0")))
-  (Let "$ret0" (Fst (Var "__p"))
-  (Let "$ret1" (Snd (Var "__p"))
-  (Let "$r0" (Var "$ret0")
-  (Let "$r1" (Var "$ret1")
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
-  (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.PointerType Machine.ty)))) (Val UntypedNil))
-  (Let "$r1" (Let "$a0" (Val #(go!"%w: remote static: %w"))
-  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (App (Val (GoInstruction (GlobalVarAddr ErrKeys))) (Val #()))))
-  (Let "$sl1" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (Var "err")))
-  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0"))), (KeyedElement none (ElementExpression go.any (Var "$sl1")))]))))
-  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (Val doReturn)
-  (Val #()))))
+  (Let "$r0" (App (Val (GoInstruction (GoLoad TransportID.ty))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType TransportID.ty)))) (Var "remoteID")))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res1") (Var "$r1")))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.PointerType Machine.ty)))) (Pair (Var "$res0") (Var "$r0")))))))
-  (App (Val doExecute)
-  (Val #())))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (Var "responderStatic") (Var "$r0"))))))))))
+  (App (Val (GoInstruction (GoStore TransportID.ty))) (Pair (Var "id") (Var "$r0")))))
   (App (Val doExecute)
   (Val #()))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (Var "responderStatic") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoStore TransportID.ty))) (Pair (Var "id") (Var "$r0")))))))))
   (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
   (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.PointerType Machine.ty)))) (Val UntypedNil))
   (Let "$r1" (Let "$a0" (Val #(go!"%w: local static: %w"))
@@ -1185,9 +1400,7 @@ noncomputable def NewMachine.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (Var "localPub") (Var "$r0"))))))))))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore KEM.ty))) (Pair (Var "scheme") (Var "$r0")))))))))
-  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (If (App (Val (GoInstruction (GoOp GoEquals _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Pair (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic")) (App (Val (GoInstruction (Convert go.untypedNil _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Val UntypedNil)))) (Val #true) (App (Val (GoInstruction (GoOp GoEquals go.bool))) (Pair (App (Val (GoInstruction (GoLoad go.bool))) (Var "initiator")) (App (Val (GoInstruction (GoOp GoEquals _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Var "remoteStatic")) (App (Val (GoInstruction (Convert go.untypedNil _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Val UntypedNil))))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoOp GoEquals _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Pair (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "localStatic")) (App (Val (GoInstruction (Convert go.untypedNil _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Val UntypedNil)))))
   (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.PointerType Machine.ty)))) (Val UntypedNil))
   (Let "$r1" (App (Val (GoInstruction (GoLoad go.error))) (App (Val (GoInstruction (GlobalVarAddr ErrKeys))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
@@ -1218,7 +1431,7 @@ noncomputable def NewMachine.impl [GooseExts] [GoGlobalContext] : val :=
 /-- expect checks that the Machine is in step s and that the caller has the
     role the step needs.
 
-    go: machine.go:210:19 -/
+    go: machine.go:238:19 -/
 noncomputable def Machine.expect.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "initiator"
@@ -1266,7 +1479,7 @@ noncomputable def Machine.expect.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- finish moves to step next if err is nil and to the failed state if not.
 
-    go: machine.go:225:19 -/
+    go: machine.go:253:19 -/
 noncomputable def Machine.finish.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "err"
@@ -1292,7 +1505,7 @@ noncomputable def Machine.finish.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- checkAct checks an act's length and version byte.
 
-    go: machine.go:234:19 -/
+    go: machine.go:262:19 -/
 noncomputable def Machine.checkAct.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -1351,7 +1564,7 @@ noncomputable def Machine.checkAct.impl [GooseExts] [GoGlobalContext] : val :=
     that explicit and implicit rejection look alike. Any other error is a
     local fault and is returned as it is.
 
-    go: machine.go:251:19 -/
+    go: machine.go:279:19 -/
 noncomputable def Machine.decapsulate.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "sk"
@@ -1417,13 +1630,40 @@ noncomputable def Machine.decapsulate.impl [GooseExts] [GoGlobalContext] : val :
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ss") (Var "$r0"))))))))))))))))
   (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1")))))))))
 
-/-- GenActOne builds act one: a fresh ephemeral public key, then a ciphertext
-    to the responder's static key, and a tag over both under the key that the
-    ciphertext's secret gives.
+/-- mixPSK processes act one's first two tokens on either side: the
+    pre-shared key, then the random nonce that the draft adds after it so
+    that the first temporary key differs in every connection.
 
-    	-> e, skem
+    	psk, r
 
-    go: machine.go:269:19 -/
+    go: machine.go:297:19 -/
+noncomputable def Machine.mixPSK.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "m"
+  (Lam "nonce"
+  (Seq (App (Val exceptionDo)
+  (Let "m" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (Var "m"))
+  (Let "nonce" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (Var "nonce"))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doExecute)
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "nonce"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0"))))))
+  (App (Val doExecute)
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "nonce"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
+  (App (Val doExecute)
+  (Let "$a0" (Let "$s" (App (Val (GoInstruction (StructFieldRef Machine.ty go!"id"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m")))
+  (App (Val (GoInstruction (Slice TransportID.ty))) (Pair (Pair (Var "$s") (Val #(W64 0))) (Val #(W64 32)))))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixKeyAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0"))))))))
+  (Val #()))))
+
+/-- GenActOne builds act one: a fresh nonce, a fresh ephemeral public key, and
+    a tag under a key derived from the responder's transport id and the
+    nonce.
+
+    	-> psk, r, e
+
+    go: machine.go:308:19 -/
 noncomputable def Machine.GenActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -1484,7 +1724,7 @@ noncomputable def Machine.GenActOne.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- genActOne does the work of GenActOne.
 
-    go: machine.go:281:19 -/
+    go: machine.go:320:19 -/
 noncomputable def Machine.genActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -1492,41 +1732,33 @@ noncomputable def Machine.genActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (Let "$res1" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
   (Seq (App (Val exceptionDo)
   (Let "m" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (Var "m"))
-  (Let "$r0" (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))
-  (Let "scheme" (App (Val (GoInstruction (GoAlloc KEM.ty))) (App (Val (GoInstruction (GoZeroVal KEM.ty))) (Val #())))
+  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"rand"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
+  (Let "$a1" (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val pskNonceSize))
+  (Let "$a2" (Val #(go!"act one nonce"))
+  (App (App (App (App (Val (GoInstruction (FuncResolve readSeed []))) (Val #())) (Var "$a0")) (Var "$a1")) (Var "$a2")))))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (Let "err" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
+  (Let "nonce" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad KEM.ty))) (Var "scheme"))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))
   (Let "$a1" (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"rand"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
   (App (App (App (Val (GoInstruction (FuncResolve generateKey []))) (Val #())) (Var "$a0")) (Var "$a1"))))
   (Let "$ret0" (Fst (Var "__p"))
   (Let "$ret1" (Snd (Var "__p"))
   (Let "$r0" (Var "$ret0")
   (Let "$r1" (Var "$ret1")
-  (Let "err" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
   (Let "ephemeralKey" (App (Val (GoInstruction (GoAlloc _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (App (Val (GoInstruction (GoZeroVal _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty go!"Public"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "ephemeralKey"))) (Val #()))) (Val #()))
   (Let "ephemeral" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad KEM.ty))) (Var "scheme"))
-  (Let "$a1" (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"rand"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
-  (Let "$a2" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"remoteStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
-  (App (App (App (App (Val (GoInstruction (FuncResolve encapsulate []))) (Val #())) (Var "$a0")) (Var "$a1")) (Var "$a2")))))
-  (Let "$ret0" (Fst (Fst (Var "__p")))
-  (Let "$ret1" (Snd (Fst (Var "__p")))
-  (Let "$ret2" (Snd (Var "__p"))
-  (Let "$r0" (Var "$ret0")
-  (Let "$r1" (Var "$ret1")
-  (Let "$r2" (Var "$ret2")
-  (Let "ss" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
-  (Let "ct" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Var "ephemeralKey"))
@@ -1544,11 +1776,11 @@ noncomputable def Machine.genActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ephemeral"))
+  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "nonce"))
   (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ct"))
+  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ephemeral"))
   (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
@@ -1580,34 +1812,6 @@ noncomputable def Machine.genActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Pair (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localEphemeral"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$r0"))))))))
   (App (Val doExecute)
-  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ss"))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
-  (App (Val doExecute)
-  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ct"))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
-  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
-  (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
-  (Let "$r1" (Let "$a0" (Val #(go!"act one: %w"))
-  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (Var "err")))
-  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
-  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (Val doReturn)
-  (Val #()))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res1") (Var "$r1")))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "$res0") (Var "$r0")))))))
-  (App (Val doExecute)
-  (Val #()))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r2")))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ss") (Var "$r1")))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ct") (Var "$r0"))))))))))))))))
-  (App (Val doExecute)
   (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ephemeral"))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
   (App (Val doExecute)
@@ -1631,15 +1835,38 @@ noncomputable def Machine.genActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Pair (Var "ephemeralKey") (Var "$r0"))))))))))))))
+  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Pair (Var "ephemeralKey") (Var "$r0")))))))))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore KEM.ty))) (Pair (Var "scheme") (Var "$r0")))))))))
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "nonce"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixPSK"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
+  (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
+  (Let "$r1" (Let "$a0" (Val #(go!"act one: %w"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (Var "err")))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res1") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "$res0") (Var "$r0")))))))
+  (App (Val doExecute)
+  (Val #()))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "nonce") (Var "$r0"))))))))))))))
   (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))
 
 /-- RecvActOne processes act one. Success shows that the initiator knew this
-    responder's static public key, and nothing about who the initiator is.
+    responder's transport id, and nothing about who the initiator is. A
+    failure costs the responder hashes and one AEAD check, and it must send
+    nothing in reply.
 
-    go: machine.go:314:19 -/
+    go: machine.go:352:19 -/
 noncomputable def Machine.RecvActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -1685,7 +1912,7 @@ noncomputable def Machine.RecvActOne.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- recvActOne does the work of RecvActOne.
 
-    go: machine.go:326:19 -/
+    go: machine.go:364:19 -/
 noncomputable def Machine.recvActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -1694,40 +1921,25 @@ noncomputable def Machine.recvActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (Let "m" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (Var "m"))
   (Let "act" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (Var "act"))
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"CiphertextSize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Val #()))
-  (Let "c" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Val #()))
   (Let "p" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 1))) (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "p")))))))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 1))) (Val #(W64 17)))))
+  (Let "nonce" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 17))) (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 17)) (App (Val (GoInstruction (GoLoad go.int))) (Var "p")))))))
   (Let "ephemeral" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "p"))))) (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "p")))) (App (Val (GoInstruction (GoLoad go.int))) (Var "c")))))))
-  (Let "ct" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "p")))) (App (Val (GoInstruction (GoLoad go.int))) (Var "c"))))) (App (App (Val (GoInstruction (FuncResolve go.len [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$s")))))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 17)) (App (Val (GoInstruction (GoLoad go.int))) (Var "p"))))) (App (App (Val (GoInstruction (FuncResolve go.len [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$s")))))
   (Let "tag" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
-  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ct"))
-  (App (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decapsulate"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")) (Var "$a1"))))
-  (Let "$ret0" (Fst (Var "__p"))
-  (Let "$ret1" (Snd (Var "__p"))
-  (Let "$r0" (Var "$ret0")
-  (Let "$r1" (Var "$ret1")
+  (App (App (Val exceptionSeq) (Lam BAnon
   (Let "err" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
-  (Let "ss" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$l0" (App (Val (GoInstruction (StructFieldRef Machine.ty go!"remoteEphemeral"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m")))
   (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ephemeral"))
   (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"ParsePublicKey"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Var "$a0")))
@@ -1759,7 +1971,7 @@ noncomputable def Machine.recvActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (Var "$l0") (Var "$r0")))))))))))))
+  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (Var "$l0") (Var "$r0"))))))))))))))
   (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "tag"))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
   (Let "$ret0" (Fst (Var "__p"))
@@ -1786,40 +1998,19 @@ noncomputable def Machine.recvActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (Var "$r0"))))))))))))
   (App (Val doExecute)
-  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ss"))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
-  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
-  (Let "$r0" (Let "$a0" (Val #(go!"act one: %w"))
-  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (Var "err")))
-  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
-  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (App (Val doReturn)
-  (Val #()))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))
-  (App (Val doExecute)
-  (Val #()))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ss") (Var "$r0"))))))))))))))
-  (App (Val doExecute)
-  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ct"))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
-  (App (Val doExecute)
   (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ephemeral"))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "tag") (Var "$r0")))))))))
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "nonce"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixPSK"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ct") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "tag") (Var "$r0")))))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ephemeral") (Var "$r0")))))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "p") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "nonce") (Var "$r0")))))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "c") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "p") (Var "$r0")))))))))
   (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
   (Let "$a1" (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Params.ty) go!"ActOneSize"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))) (Val #()))
   (Let "$a2" (Val #(go!"act one"))
@@ -1839,12 +2030,13 @@ noncomputable def Machine.recvActOne.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r0")))))))))))
   (App (Val (GoInstruction (GoLoad go.error))) (Var "$res0"))))))
 
-/-- GenActTwo builds act two: a ciphertext to the initiator's ephemeral key
-    and a tag under the key it yields.
+/-- GenActTwo builds act two: a ciphertext to the initiator's ephemeral key,
+    then the responder's static public key encrypted under the key it yields,
+    and a tag.
 
-    	<- ekem
+    	<- ekem, s
 
-    go: machine.go:365:19 -/
+    go: machine.go:399:19 -/
 noncomputable def Machine.GenActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -1905,7 +2097,7 @@ noncomputable def Machine.GenActTwo.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- genActTwo does the work of GenActTwo.
 
-    go: machine.go:377:19 -/
+    go: machine.go:411:19 -/
 noncomputable def Machine.genActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -1934,10 +2126,6 @@ noncomputable def Machine.genActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Val UntypedNil))
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
-  (Let "tag" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (App (App (Val (GoInstruction (FuncResolve go.make3 [(go.GoType.SliceType go.byte)]))) (Val #())) (Val #(W64 0))) (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Params.ty) go!"ActTwoSize"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))) (Val #())))
   (Let "act" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
@@ -1951,7 +2139,13 @@ noncomputable def Machine.genActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "tag"))
+  (Let "$a1" (Let "$a0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty go!"Public"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))) (Val #()))) (Val #()))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
+  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (Let "$a1" (Let "$a0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
   (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
@@ -1971,9 +2165,9 @@ noncomputable def Machine.genActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "tag") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0")))))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (App (Val (GoInstruction (StructFieldRef Machine.ty go!"remoteEphemeral"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$r0"))))))))
   (App (Val doExecute)
@@ -2006,11 +2200,13 @@ noncomputable def Machine.genActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ct") (Var "$r0")))))))))))))))))
   (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))
 
-/-- RecvActTwo processes act two. Success authenticates the responder: the
-    tag is under a key that includes the secret encapsulated to the
-    responder's static key in act one.
+/-- RecvActTwo processes act two and learns the responder's static key. It
+    fails with ErrTransportID unless the key hashes to the transport id the
+    initiator connects to. Success does not authenticate the responder:
+    anyone who knows its public key can send act two with it. It shows only
+    that act three will be encrypted to that key.
 
-    go: machine.go:400:19 -/
+    go: machine.go:437:19 -/
 noncomputable def Machine.RecvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -2056,7 +2252,7 @@ noncomputable def Machine.RecvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- recvActTwo does the work of RecvActTwo.
 
-    go: machine.go:412:19 -/
+    go: machine.go:449:19 -/
 noncomputable def Machine.recvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -2068,13 +2264,12 @@ noncomputable def Machine.recvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (Let "$r0" (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"CiphertextSize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Val #()))
   (Let "c" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "c")))) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
+  (Let "split" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
   (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 1))) (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "c")))))))
   (Let "ct" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "c"))))) (App (App (Val (GoInstruction (FuncResolve go.len [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$s")))))
-  (Let "tag" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localEphemeral"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
@@ -2090,10 +2285,30 @@ noncomputable def Machine.recvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "__p" (Let "$a0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (Val (GoInstruction (GoLoad go.int))) (Var "c"))))) (App (Val (GoInstruction (GoLoad go.int))) (Var "split")))))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (Let "static" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Val UntypedNil))
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (Val #true)
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$l0" (App (Val (GoInstruction (StructFieldRef Machine.ty go!"remoteStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m")))
+  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "static"))
+  (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"ParsePublicKey"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Var "$a0")))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))
   (App (App (Val exceptionSeq) (Lam BAnon
@@ -2101,11 +2316,39 @@ noncomputable def Machine.recvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (Val #()))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
+  (Let "$r0" (Let "$a0" (Val #(go!"act two: static key: %w"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (Var "err")))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.bool))) (Pair (App (Val (GoInstruction (StructFieldRef Machine.ty go!"peerAuthenticated"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$r0"))))))))
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))
+  (App (Val doExecute)
+  (Val #()))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (Var "$l0") (Var "$r0")))))))))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals TransportID.ty))) (Pair (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "static"))
+  (App (App (Val (GoInstruction (FuncResolve transportIDOf []))) (Val #())) (Var "$a0"))) (App (Val (GoInstruction (GoLoad TransportID.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"id"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))))
+  (Let "$r0" (Let "$a0" (Val #(go!"act two: %w"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (App (Val (GoInstruction (GlobalVarAddr ErrTransportID))) (Val #()))))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))
+  (App (Val doExecute)
+  (Val #()))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (Pair (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localEphemeral"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$r0"))))))))
-  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "tag"))
+  (Let "__p" (Let "$a0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoLoad go.int))) (Var "split"))) (App (App (Val (GoInstruction (FuncResolve go.len [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$s")))))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
   (Let "$ret0" (Fst (Var "__p"))
   (Let "$ret1" (Snd (Var "__p"))
@@ -2130,6 +2373,22 @@ noncomputable def Machine.recvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
   (App (Val doExecute)
   (Var "$r0"))))))))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
+  (Let "$r0" (Let "$a0" (Val #(go!"act two: %w"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (App (Val (GoInstruction (GlobalVarAddr ErrAuth))) (Val #()))))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))
+  (App (Val doExecute)
+  (Val #()))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "static") (Var "$r0")))))))))))))
   (App (Val doExecute)
   (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ss"))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
@@ -2153,9 +2412,9 @@ noncomputable def Machine.recvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ct"))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "tag") (Var "$r0")))))))))
-  (App (Val doExecute)
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ct") (Var "$r0")))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "split") (Var "$r0")))))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "c") (Var "$r0")))))))))
   (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
@@ -2177,12 +2436,13 @@ noncomputable def Machine.recvActTwo.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r0")))))))))))
   (App (Val (GoInstruction (GoLoad go.error))) (Var "$res0"))))))
 
-/-- GenActThree builds act three: the initiator's static public key,
-    encrypted, and a tag.
+/-- GenActThree builds act three: a ciphertext to the responder's static key,
+    encrypted, then the initiator's static public key, encrypted under a key
+    that includes the ciphertext's secret, and a tag.
 
-    	-> s
+    	-> skem, s
 
-    go: machine.go:444:19 -/
+    go: machine.go:497:19 -/
 noncomputable def Machine.GenActThree.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -2191,27 +2451,18 @@ noncomputable def Machine.GenActThree.impl [GooseExts] [GoGlobalContext] : val :
   (Seq (App (Val exceptionDo)
   (Let "m" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (Var "m"))
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (App (App (App (Val (GoInstruction (FuncResolve go.make3 [(go.GoType.SliceType go.byte)]))) (Val #())) (Val #(W64 0))) (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Params.ty) go!"ActThreeSize"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))) (Val #())))
+  (Let "__p" (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"genActThree"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Val #()))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (Let "err" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
   (Let "act" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (GoLoad go.byte))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"version"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))
-  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.byte)))) (LiteralValue [(KeyedElement none (ElementExpression go.byte (Var "$sl0")))])))
-  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (Let "$a1" (Let "$a0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty go!"Public"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))) (Val #()))) (Val #()))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
-  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
-  (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (Let "$a1" (Let "$a0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
-  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
-  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (Let "$r1" (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))
+  (Let "$r1" (App (Val (GoInstruction (GoLoad go.error))) (Var "err"))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (Val doReturn)
@@ -2221,17 +2472,13 @@ noncomputable def Machine.GenActThree.impl [GooseExts] [GoGlobalContext] : val :
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "$res0") (Var "$r0")))))))))
   (App (Val doExecute)
-  (Let "$a0" (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))
+  (Let "$a0" (App (Val (GoInstruction (GoLoad go.error))) (Var "err"))
   (Let "$a1" (Val stepActFour)
   (App (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"finish"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")) (Var "$a1"))))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
-  (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0")))))))))
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))))))))
   (Let "$r0" (Let "$a0" (Val #true)
   (Let "$a1" (Val stepActThree)
   (App (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"expect"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")) (Var "$a1"))))
@@ -2254,11 +2501,109 @@ noncomputable def Machine.GenActThree.impl [GooseExts] [GoGlobalContext] : val :
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r0"))))))))))
   (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))
 
+/-- genActThree does the work of GenActThree.
+
+    go: machine.go:509:19 -/
+noncomputable def Machine.genActThree.impl [GooseExts] [GoGlobalContext] : val :=
+  (LamV "m"
+  (Lam BAnon
+  (Let "$res0" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (Let "$res1" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
+  (Seq (App (Val exceptionDo)
+  (Let "m" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Machine.ty)))) (Var "m"))
+  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))
+  (Let "$a1" (App (Val (GoInstruction (GoLoad _root_.Perennial.io.Reader.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"rand"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
+  (Let "$a2" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"remoteStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
+  (App (App (App (App (Val (GoInstruction (FuncResolve encapsulate []))) (Val #())) (Var "$a0")) (Var "$a1")) (Var "$a2")))))
+  (Let "$ret0" (Fst (Fst (Var "__p")))
+  (Let "$ret1" (Snd (Fst (Var "__p")))
+  (Let "$ret2" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (Let "$r2" (Var "$ret2")
+  (Let "err" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
+  (Let "ss" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (Let "ct" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (App (App (App (Val (GoInstruction (FuncResolve go.make3 [(go.GoType.SliceType go.byte)]))) (Val #())) (Val #(W64 0))) (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Params.ty) go!"ActThreeSize"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))) (Val #())))
+  (Let "act" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (GoLoad go.byte))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"version"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.byte)))) (LiteralValue [(KeyedElement none (ElementExpression go.byte (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (Let "$a1" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ct"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
+  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (Let "$a1" (Let "$a0" (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty go!"Bytes"))) (App (App (Val (GoInstruction (MethodResolve _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty go!"Public"))) (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))) (Val #()))) (Val #()))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
+  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (Let "$a1" (Let "$a0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"encryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
+  (App (App (App (Val (GoInstruction (FuncResolve go.append [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (Let "$r1" (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res1") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "$res0") (Var "$r0")))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
+  (App (Val doExecute)
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ss"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0"))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "act") (Var "$r0")))))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
+  (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil (go.GoType.SliceType go.byte)))) (Val UntypedNil))
+  (Let "$r1" (Let "$a0" (Val #(go!"act three: %w"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (Var "err")))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res1") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "$res0") (Var "$r0")))))))
+  (App (Val doExecute)
+  (Val #()))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r2")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ss") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ct") (Var "$r0")))))))))))))))))
+  (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))
+
 /-- RecvActThree processes act three and learns the initiator's claimed
     static key. The claim is not yet proven: the responder must not treat it
     as the initiator's identity until it has read a transport message.
 
-    go: machine.go:461:19 -/
+    go: machine.go:531:19 -/
 noncomputable def Machine.RecvActThree.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -2304,7 +2649,7 @@ noncomputable def Machine.RecvActThree.impl [GooseExts] [GoGlobalContext] : val 
 
 /-- recvActThree does the work of RecvActThree.
 
-    go: machine.go:473:19 -/
+    go: machine.go:543:19 -/
 noncomputable def Machine.recvActThree.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -2316,17 +2661,43 @@ noncomputable def Machine.recvActThree.impl [GooseExts] [GoGlobalContext] : val 
   (Let "size" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
-  (Let "split" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
+  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"CiphertextSize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
+  (Let "first" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoLoad go.int))) (Var "first")) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"params"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
+  (Let "second" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "__p" (Let "$a0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 1))) (App (Val (GoInstruction (GoLoad go.int))) (Var "split")))))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (Val #(W64 1))) (App (Val (GoInstruction (GoLoad go.int))) (Var "first")))))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
   (Let "$ret0" (Fst (Var "__p"))
   (Let "$ret1" (Snd (Var "__p"))
   (Let "$r0" (Var "$ret0")
   (Let "$r1" (Var "$ret1")
   (Let "err" (App (Val (GoInstruction (GoAlloc go.error))) (App (Val (GoInstruction (GoZeroVal go.error))) (Val #())))
+  (Let "ct" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "__p" (Let "$a0" (App (Val (GoInstruction (GoLoad _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"localStatic"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))))
+  (Let "$a1" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ct"))
+  (App (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decapsulate"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")) (Var "$a1"))))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
+  (Let "ss" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "__p" (Let "$a0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoLoad go.int))) (Var "first"))) (App (Val (GoInstruction (GoLoad go.int))) (Var "second")))))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
+  (Let "$ret0" (Fst (Var "__p"))
+  (Let "$ret1" (Snd (Var "__p"))
+  (Let "$r0" (Var "$ret0")
+  (Let "$r1" (Var "$ret1")
   (Let "static" (App (Val (GoInstruction (GoAlloc (go.GoType.SliceType go.byte)))) (App (Val (GoInstruction (GoZeroVal (go.GoType.SliceType go.byte)))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
@@ -2365,7 +2736,7 @@ noncomputable def Machine.recvActThree.impl [GooseExts] [GoGlobalContext] : val 
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty))) (Pair (Var "$l0") (Var "$r0")))))))))))))
   (Let "__p" (Let "$a0" (Let "$s" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
-  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoLoad go.int))) (Var "split"))) (App (App (Val (GoInstruction (FuncResolve go.len [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$s")))))
+  (App (Val (GoInstruction (Slice (go.GoType.SliceType go.byte)))) (Pair (Pair (Var "$s") (App (Val (GoInstruction (GoLoad go.int))) (Var "second"))) (App (App (Val (GoInstruction (FuncResolve go.len [(go.GoType.SliceType go.byte)]))) (Val #())) (Var "$s")))))
   (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"decryptAndHash"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))
   (Let "$ret0" (Fst (Var "__p"))
   (Let "$ret1" (Snd (Var "__p"))
@@ -2405,9 +2776,46 @@ noncomputable def Machine.recvActThree.impl [GooseExts] [GoGlobalContext] : val 
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "static") (Var "$r0"))))))))))))))
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "static") (Var "$r0")))))))))))))
   (App (Val doExecute)
-  (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "split") (Var "$r0")))))))))
+  (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "ss"))
+  (App (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType Machine.ty) go!"mixKey"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$a0")))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
+  (Let "$r0" (Let "$a0" (Val #(go!"act three: %w"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (Var "err")))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))
+  (App (Val doExecute)
+  (Val #()))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ss") (Var "$r0")))))))))))))
+  (If (App (Val (GoInstruction (Convert go.untypedBool go.bool))) (App (Val (GoInstruction (GoUnOp GoNot go.bool))) (App (Val (GoInstruction (GoOp GoEquals go.error))) (Pair (App (Val (GoInstruction (GoLoad go.error))) (Var "err")) (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))))))
+  (Let "$r0" (Let "$a0" (Val #(go!"act three: %w"))
+  (Let "$a1" (Let "$sl0" (App (Val (GoInstruction (Convert go.error go.any))) (App (Val (GoInstruction (GoLoad go.error))) (App (Val (GoInstruction (GlobalVarAddr ErrAuth))) (Val #()))))
+  (App (Val (GoInstruction (CompositeLiteral (go.GoType.SliceType go.any)))) (LiteralValue [(KeyedElement none (ElementExpression go.any (Var "$sl0")))])))
+  (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.fmt.Errorf []))) (Val #())) (Var "$a0")) (Var "$a1"))))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (Val doReturn)
+  (Val #()))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))
+  (App (Val doExecute)
+  (Val #()))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "err") (Var "$r1")))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ct") (Var "$r0"))))))))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "second") (Var "$r0")))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "first") (Var "$r0")))))))))
   (Let "$r0" (Let "$a0" (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "act"))
   (Let "$a1" (App (Val (GoInstruction (GoLoad go.int))) (Var "size"))
   (Let "$a2" (Val #(go!"act three"))
@@ -2436,7 +2844,7 @@ noncomputable def Machine.recvActThree.impl [GooseExts] [GoGlobalContext] : val 
 
     	<- skem
 
-    go: machine.go:502:19 -/
+    go: machine.go:586:19 -/
 noncomputable def Machine.GenActFour.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -2497,7 +2905,7 @@ noncomputable def Machine.GenActFour.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- genActFour does the work of GenActFour.
 
-    go: machine.go:514:19 -/
+    go: machine.go:598:19 -/
 noncomputable def Machine.genActFour.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -2599,9 +3007,11 @@ noncomputable def Machine.genActFour.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore (go.GoType.SliceType go.byte)))) (Pair (Var "ct") (Var "$r0")))))))))))))))))
   (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))
 
-/-- RecvActFour processes act four and splits the transport keys.
+/-- RecvActFour processes act four and splits the transport keys. Success
+    authenticates the responder: act four is encrypted under a key that
+    includes the secret encapsulated to its static key in act three.
 
-    go: machine.go:533:19 -/
+    go: machine.go:619:19 -/
 noncomputable def Machine.RecvActFour.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -2647,7 +3057,7 @@ noncomputable def Machine.RecvActFour.impl [GooseExts] [GoGlobalContext] : val :
 
 /-- recvActFour does the work of RecvActFour.
 
-    go: machine.go:545:19 -/
+    go: machine.go:631:19 -/
 noncomputable def Machine.recvActFour.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam "act"
@@ -2693,12 +3103,16 @@ noncomputable def Machine.recvActFour.impl [GooseExts] [GoGlobalContext] : val :
   (Let "$r1" (Var "$ret1")
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Val #true)
+  (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (App (Val (GoInstruction (Convert go.untypedNil go.error))) (Val UntypedNil))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (Val doReturn)
   (Val #()))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (Var "$res0") (Var "$r0"))))))))
+  (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.bool))) (Pair (App (Val (GoInstruction (StructFieldRef Machine.ty go!"peerAuthenticated"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Machine.ty)))) (Var "m"))) (Var "$r0"))))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore cipherState.ty))) (Pair (Var "$l1") (Var "$r1")))))))
   (App (Val doExecute)
@@ -2787,10 +3201,11 @@ noncomputable def Machine.recvActFour.impl [GooseExts] [GoGlobalContext] : val :
 
 /-- RemoteStatic returns the peer's static public key once the peer has
     proven that it holds the private half. For an initiator that is after
-    RecvActTwo. For a responder it is after the first transport message has
-    been read: act three only carries the initiator's claim.
+    RecvActFour: the key of act two only matches the transport id. For a
+    responder it is after the first transport message has been read: act
+    three only carries the initiator's claim.
 
-    go: machine.go:576:19 -/
+    go: machine.go:664:19 -/
 noncomputable def Machine.RemoteStatic.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "m"
   (Lam BAnon
@@ -2826,7 +3241,7 @@ noncomputable def Machine.RemoteStatic.impl [GooseExts] [GoGlobalContext] : val 
 
 /-- NewParams returns the parameters for the given version byte and KEM.
 
-    go: params.go:45:6 -/
+    go: params.go:47:6 -/
 noncomputable def NewParams.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "version"
   (Lam "scheme"
@@ -2866,7 +3281,7 @@ noncomputable def NewParams.impl [GooseExts] [GoGlobalContext] : val :=
   (Pair (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))
 
 /-- ProtocolName returns the Noise protocol name for a KEM, such as
-    "Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256". The KEM section is the
+    "Noise_X1X1psk0+mlkem_MLKEM768_ChaChaPoly_SHA256". The KEM section is the
     scheme's Name without its hyphens, which gives ML-KEM the names the Noise
     ML-KEM draft uses. No two schemes share a protocol name, so a peer that
     uses a different scheme fails the first tag.
@@ -2876,7 +3291,7 @@ noncomputable def NewParams.impl [GooseExts] [GoGlobalContext] : val :=
     scheme, including pq-sphinx's hybrids and the packed P-521 hybrids, is this
     package's own.
 
-    go: params.go:67:6 -/
+    go: params.go:69:6 -/
 noncomputable def ProtocolName.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "scheme"
   (Let "$res0" (App (Val (GoInstruction (GoAlloc go.string))) (App (Val (GoInstruction (GoZeroVal go.string))) (Val #())))
@@ -2888,7 +3303,7 @@ noncomputable def ProtocolName.impl [GooseExts] [GoGlobalContext] : val :=
   (App (App (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.strings.ReplaceAll []))) (Val #())) (Var "$a0")) (Var "$a1")) (Var "$a2")))))
   (Let "kemName" (App (Val (GoInstruction (GoAlloc go.string))) (App (Val (GoInstruction (GoZeroVal go.string))) (Val #())))
   (App (App (Val exceptionSeq) (Lam BAnon
-  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.string))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.string))) (Pair (Val #(go!"Noise_X1Kmlkem_")) (App (Val (GoInstruction (GoLoad go.string))) (Var "kemName")))) (Val #(go!"_ChaChaPoly_SHA256"))))
+  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.string))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.string))) (Pair (Val #(go!"Noise_X1X1psk0+mlkem_")) (App (Val (GoInstruction (GoLoad go.string))) (Var "kemName")))) (Val #(go!"_ChaChaPoly_SHA256"))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (Val doReturn)
   (Val #()))))
@@ -2900,7 +3315,7 @@ noncomputable def ProtocolName.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- Version returns the version byte.
 
-    go: params.go:74:18 -/
+    go: params.go:76:18 -/
 noncomputable def Params.Version.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "p"
   (Lam BAnon
@@ -2917,7 +3332,7 @@ noncomputable def Params.Version.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- KEM returns the KEM.
 
-    go: params.go:79:18 -/
+    go: params.go:81:18 -/
 noncomputable def Params.KEM.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "p"
   (Lam BAnon
@@ -2932,20 +3347,19 @@ noncomputable def Params.KEM.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore KEM.ty))) (Pair (Var "$res0") (Var "$r0"))))))))
   (App (Val (GoInstruction (GoLoad KEM.ty))) (Var "$res0"))))))
 
-/-- ActOneSize is the length of act one: the version, the initiator's
-    ephemeral public key, the ciphertext to the responder's static key, and a
-    tag.
+/-- ActOneSize is the length of act one: the version, the nonce that follows
+    the pre-shared key, the initiator's ephemeral public key, and a tag.
 
-    	1 + P + C + 16
+    	1 + 16 + P + 16
 
-    go: params.go:88:18 -/
+    go: params.go:89:18 -/
 noncomputable def Params.ActOneSize.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "p"
   (Lam BAnon
   (Let "$res0" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
   (Seq (App (Val exceptionDo)
   (Let "p" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Params.ty)))) (Var "p"))
-  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"CiphertextSize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
+  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 17)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (Val doReturn)
   (Val #()))))
@@ -2954,18 +3368,19 @@ noncomputable def Params.ActOneSize.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoLoad go.int))) (Var "$res0"))))))
 
 /-- ActTwoSize is the length of act two: the version, the ciphertext to the
-    initiator's ephemeral key, and a tag.
+    initiator's ephemeral key, the responder's static public key encrypted
+    with its tag, and a tag.
 
-    	1 + C + 16
+    	1 + C + P + 16 + 16
 
-    go: params.go:97:18 -/
+    go: params.go:98:18 -/
 noncomputable def Params.ActTwoSize.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "p"
   (Lam BAnon
   (Let "$res0" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
   (Seq (App (Val exceptionDo)
   (Let "p" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Params.ty)))) (Var "p"))
-  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"CiphertextSize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
+  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"CiphertextSize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize)))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (Val doReturn)
   (Val #()))))
@@ -2973,19 +3388,20 @@ noncomputable def Params.ActTwoSize.impl [GooseExts] [GoGlobalContext] : val :=
   (App (Val (GoInstruction (GoStore go.int))) (Pair (Var "$res0") (Var "$r0"))))))))
   (App (Val (GoInstruction (GoLoad go.int))) (Var "$res0"))))))
 
-/-- ActThreeSize is the length of act three: the version, the initiator's
-    static public key encrypted with its tag, and a tag.
+/-- ActThreeSize is the length of act three: the version, the ciphertext to
+    the responder's static key and the initiator's static public key, each
+    encrypted with its tag, and a tag.
 
-    	1 + P + 16 + 16
+    	1 + C + 16 + P + 16 + 16
 
-    go: params.go:105:18 -/
+    go: params.go:108:18 -/
 noncomputable def Params.ActThreeSize.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "p"
   (Lam BAnon
   (Let "$res0" (App (Val (GoInstruction (GoAlloc go.int))) (App (Val (GoInstruction (GoZeroVal go.int))) (Val #())))
   (Seq (App (Val exceptionDo)
   (Let "p" (App (Val (GoInstruction (GoAlloc (go.GoType.PointerType Params.ty)))) (Var "p"))
-  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize)))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
+  (Let "$r0" (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (App (Val (GoInstruction (GoOp GoPlus go.int))) (Pair (Val #(W64 1)) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"CiphertextSize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize)))) (App (App (Val (GoInstruction (MethodResolve KEM.ty go!"PublicKeySize"))) (App (Val (GoInstruction (GoLoad KEM.ty))) (App (Val (GoInstruction (StructFieldRef Params.ty go!"scheme"))) (App (Val (GoInstruction (GoLoad (go.GoType.PointerType Params.ty)))) (Var "p"))))) (Val #())))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize)))) (App (Val (GoInstruction (Convert go.untypedInt go.int))) (Val macSize))))
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (Val doReturn)
   (Val #()))))
@@ -2998,7 +3414,7 @@ noncomputable def Params.ActThreeSize.impl [GooseExts] [GoGlobalContext] : val :
 
     	1 + C + 16 + 16
 
-    go: params.go:113:18 -/
+    go: params.go:117:18 -/
 noncomputable def Params.ActFourSize.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "p"
   (Lam BAnon
@@ -3015,7 +3431,7 @@ noncomputable def Params.ActFourSize.impl [GooseExts] [GoGlobalContext] : val :=
 
 /-- HandshakeSize is the total length of the four acts.
 
-    go: params.go:118:18 -/
+    go: params.go:122:18 -/
 noncomputable def Params.HandshakeSize.impl [GooseExts] [GoGlobalContext] : val :=
   (LamV "p"
   (Lam BAnon
@@ -3615,12 +4031,14 @@ noncomputable def Machine.ReadMessage.impl [GooseExts] [GoGlobalContext] : val :
   (Pair (App (Val (GoInstruction (GoLoad (go.GoType.SliceType go.byte)))) (Var "$res0")) (App (Val (GoInstruction (GoLoad go.error))) (Var "$res1"))))))))
 
 noncomputable instance info' : PkgInfo pkg_id.github_com.roasbeef.pq_bolt_noise where
-  pkgImportedPkgs := [pkg_id.crypto.cipher, pkg_id.crypto.sha256, pkg_id.encoding.binary, pkg_id.golang_org.x.crypto.chacha20poly1305, pkg_id.golang_org.x.crypto.hkdf, pkg_id.fmt, pkg_id.io, pkg_id.github_com.roasbeef.pq_sphinx.kem, pkg_id.crypto.rand, pkg_id.errors, pkg_id.strings, pkg_id.math]
+  pkgImportedPkgs := [pkg_id.crypto.cipher, pkg_id.crypto.sha256, pkg_id.encoding.binary, pkg_id.golang_org.x.crypto.chacha20poly1305, pkg_id.golang_org.x.crypto.hkdf, pkg_id.encoding.hex, pkg_id.github_com.roasbeef.pq_sphinx.kem, pkg_id.fmt, pkg_id.io, pkg_id.crypto.rand, pkg_id.errors, pkg_id.strings, pkg_id.math]
 
 noncomputable def initialize' [GooseExts] [GoGlobalContext] : val :=
   (LamV BAnon
   (App (Val (package.init pkg_id.github_com.roasbeef.pq_bolt_noise)) (Lam BAnon
   (App (Val exceptionDo)
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
   (App (App (Val exceptionSeq) (Lam BAnon
@@ -3659,6 +4077,9 @@ noncomputable def initialize' [GooseExts] [GoGlobalContext] : val :=
   (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.errors.New []))) (Val #())) (Var "$a0")))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$a0" (Val #(go!"pqnoise: authentication failed"))
+  (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.errors.New []))) (Val #())) (Var "$a0")))
+  (App (App (Val exceptionSeq) (Lam BAnon
+  (Let "$r0" (Let "$a0" (Val #(go!"pqnoise: static key does not match the transport id"))
   (App (App (Val (GoInstruction (FuncResolve _root_.Perennial.errors.New []))) (Val #())) (Var "$a0")))
   (App (App (Val exceptionSeq) (Lam BAnon
   (Let "$r0" (Let "$a0" (Val #(go!"pqnoise: peer not yet authenticated"))
@@ -3709,6 +4130,8 @@ noncomputable def initialize' [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (App (Val (GoInstruction (GlobalVarAddr ErrNotAuthenticated))) (Val #())) (Var "$r0"))))))))
   (App (Val doExecute)
+  (App (Val (GoInstruction (GoStore go.error))) (Pair (App (Val (GoInstruction (GlobalVarAddr ErrTransportID))) (Val #())) (Var "$r0"))))))))
+  (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (App (Val (GoInstruction (GlobalVarAddr ErrAuth))) (Val #())) (Var "$r0"))))))))
   (App (Val doExecute)
   (App (Val (GoInstruction (GoStore go.error))) (Pair (App (Val (GoInstruction (GlobalVarAddr ErrVersion))) (Val #())) (Var "$r0"))))))))
@@ -3729,11 +4152,13 @@ noncomputable def initialize' [GooseExts] [GoGlobalContext] : val :=
   (App (Val doExecute)
   (App (Val _root_.Perennial.golang_org.x.crypto.hkdf.initialize') (Val #()))))))
   (App (Val doExecute)
+  (App (Val _root_.Perennial.encoding.hex.initialize') (Val #()))))))
+  (App (Val doExecute)
+  (App (Val _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.initialize') (Val #()))))))
+  (App (Val doExecute)
   (App (Val _root_.Perennial.fmt.initialize') (Val #()))))))
   (App (Val doExecute)
   (App (Val _root_.Perennial.io.initialize') (Val #()))))))
-  (App (Val doExecute)
-  (App (Val _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.initialize') (Val #()))))))
   (App (Val doExecute)
   (App (Val _root_.Perennial.crypto.rand.initialize') (Val #()))))))
   (App (Val doExecute)
@@ -3752,6 +4177,8 @@ noncomputable def initialize' [GooseExts] [GoGlobalContext] : val :=
   (App (Val (go.GlobalAlloc ErrVersion go.error)) (Val #()))))))
   (App (Val doExecute)
   (App (Val (go.GlobalAlloc ErrAuth go.error)) (Val #()))))))
+  (App (Val doExecute)
+  (App (Val (go.GlobalAlloc ErrTransportID go.error)) (Val #()))))))
   (App (Val doExecute)
   (App (Val (go.GlobalAlloc ErrNotAuthenticated go.error)) (Val #()))))))
   (App (Val doExecute)
@@ -3872,7 +4299,7 @@ class symmetricState.TypeAssumptions [GooseExts] [GoGlobalContext] [GoLocalConte
   get_handshakeHash : ∀ (x : symmetricState), go.IsGoStepPureDetTagged under (StructFieldGet symmetricState.underlying go!"handshakeHash") #x (Val #(x.handshakeHash'))
   set_handshakeHash : ∀ (x : symmetricState) (y : (GoArray w8 32)), go.IsGoStepPureDetTagged under (StructFieldSet symmetricState.underlying go!"handshakeHash") (PairV #x #y) (Val #(({ x with handshakeHash' := y } : symmetricState)))
   method_set : go.MethodSetIs symmetricState.ty []
-  ptr_method_set : go.MethodSetIs (go.GoType.PointerType symmetricState.ty) [(go!"github.com/roasbeef/pq-bolt-noise.advance", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.decrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.encrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.encryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKey", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKeyWithSalt", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte), (go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeSymmetric", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixKey", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.nonceBytes", (some (go.signature.Signature [] false [(go.GoType.ArrayType 12 go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.rotateKey", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.split", (some (go.signature.Signature [] false [cipherState.ty, cipherState.ty])))]
+  ptr_method_set : go.MethodSetIs (go.GoType.PointerType symmetricState.ty) [(go!"github.com/roasbeef/pq-bolt-noise.advance", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.decrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.encrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.encryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKey", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKeyWithSalt", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte), (go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeSymmetric", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixKey", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixKeyAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.nonceBytes", (some (go.signature.Signature [] false [(go.GoType.ArrayType 12 go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.rotateKey", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.split", (some (go.signature.Signature [] false [cipherState.ty, cipherState.ty])))]
   ptr_advance_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"advance" (LamV "$r"
 (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType cipherState.ty) go!"advance"))) (App (Val (GoInstruction (StructFieldRef symmetricState.ty go!"cipherState"))) (Var "$r"))))
   ptr_decrypt_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"decrypt" (LamV "$r"
@@ -3888,6 +4315,7 @@ class symmetricState.TypeAssumptions [GooseExts] [GoGlobalContext] [GoLocalConte
   ptr_initializeSymmetric_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"initializeSymmetric" symmetricState.initializeSymmetric.impl
   ptr_mixHash_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"mixHash" symmetricState.mixHash.impl
   ptr_mixKey_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"mixKey" symmetricState.mixKey.impl
+  ptr_mixKeyAndHash_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"mixKeyAndHash" symmetricState.mixKeyAndHash.impl
   ptr_nonceBytes_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"nonceBytes" (LamV "$r"
 (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType cipherState.ty) go!"nonceBytes"))) (App (Val (GoInstruction (StructFieldRef symmetricState.ty go!"cipherState"))) (Var "$r"))))
   ptr_rotateKey_unfold : MethodUnfold (go.GoType.PointerType symmetricState.ty) go!"rotateKey" (LamV "$r"
@@ -3914,9 +4342,29 @@ attribute [instance] symmetricState.TypeAssumptions.type_repr
   symmetricState.TypeAssumptions.ptr_initializeSymmetric_unfold
   symmetricState.TypeAssumptions.ptr_mixHash_unfold
   symmetricState.TypeAssumptions.ptr_mixKey_unfold
+  symmetricState.TypeAssumptions.ptr_mixKeyAndHash_unfold
   symmetricState.TypeAssumptions.ptr_nonceBytes_unfold
   symmetricState.TypeAssumptions.ptr_rotateKey_unfold
   symmetricState.TypeAssumptions.ptr_split_unfold
+
+abbrev TransportID [GooseExts] : Type := (GoArray w8 32)
+
+@[reducible] noncomputable def TransportID.underlying [GooseExts] [GoGlobalContext] : go.GoType :=
+  (go.GoType.ArrayType 32 go.byte)
+
+class TransportID.TypeAssumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [GoSemanticsFunctions] : Prop where
+  underlying : go.UnderlyingDirectedEq TransportID.ty TransportID.underlying
+  method_set : go.MethodSetIs TransportID.ty [(go!"String", (some (go.signature.Signature [] false [go.string])))]
+  ptr_method_set : go.MethodSetIs (go.GoType.PointerType TransportID.ty) [(go!"String", (some (go.signature.Signature [] false [go.string])))]
+  String_unfold : MethodUnfold TransportID.ty go!"String" TransportID.String.impl
+  ptr_String_unfold : MethodUnfold (go.GoType.PointerType TransportID.ty) go!"String" (LamV "$r"
+(App (Val (GoInstruction (MethodResolve TransportID.ty go!"String"))) (App (Val (GoInstruction (GoLoad TransportID.ty))) (Var "$r"))))
+
+attribute [instance] TransportID.TypeAssumptions.underlying
+  TransportID.TypeAssumptions.method_set
+  TransportID.TypeAssumptions.ptr_method_set
+  TransportID.TypeAssumptions.String_unfold
+  TransportID.TypeAssumptions.ptr_String_unfold
 
 abbrev KEM [GooseExts] : Type := GoInterface
 
@@ -4040,6 +4488,7 @@ structure Machine [GooseExts] where
   initiator' : Bool
   rand' : _root_.Perennial.io.Reader
   localStatic' : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey
+  id' : TransportID
   localEphemeral' : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey
   remoteStatic' : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey
   remoteEphemeral' : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey
@@ -4050,7 +4499,7 @@ structure Machine [GooseExts] where
   bodyLen' : w64
 
 noncomputable instance Machine.zero_val [GooseExts] : ZeroVal Machine :=
-  ⟨Machine.mk zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef⟩
+  ⟨Machine.mk zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef zeroValDef⟩
 
 @[reducible] noncomputable def Machine.fieldsUnsealed [GooseExts] [GoGlobalContext] : List go.field_decl :=
   [(go.field_decl.EmbeddedField go!"symmetricState" symmetricState.ty),
@@ -4058,6 +4507,7 @@ noncomputable instance Machine.zero_val [GooseExts] : ZeroVal Machine :=
 (go.field_decl.FieldDecl go!"initiator" go.bool),
 (go.field_decl.FieldDecl go!"rand" _root_.Perennial.io.Reader.ty),
 (go.field_decl.FieldDecl go!"localStatic" _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty),
+(go.field_decl.FieldDecl go!"id" TransportID.ty),
 (go.field_decl.FieldDecl go!"localEphemeral" _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty),
 (go.field_decl.FieldDecl go!"remoteStatic" _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty),
 (go.field_decl.FieldDecl go!"remoteEphemeral" _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty),
@@ -4090,6 +4540,8 @@ class Machine.TypeAssumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [Go
   set_rand : ∀ (x : Machine) (y : _root_.Perennial.io.Reader), go.IsGoStepPureDetTagged under (StructFieldSet Machine.underlying go!"rand") (PairV #x #y) (Val #(({ x with rand' := y } : Machine)))
   get_localStatic : ∀ (x : Machine), go.IsGoStepPureDetTagged under (StructFieldGet Machine.underlying go!"localStatic") #x (Val #(x.localStatic'))
   set_localStatic : ∀ (x : Machine) (y : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey), go.IsGoStepPureDetTagged under (StructFieldSet Machine.underlying go!"localStatic") (PairV #x #y) (Val #(({ x with localStatic' := y } : Machine)))
+  get_id : ∀ (x : Machine), go.IsGoStepPureDetTagged under (StructFieldGet Machine.underlying go!"id") #x (Val #(x.id'))
+  set_id : ∀ (x : Machine) (y : TransportID), go.IsGoStepPureDetTagged under (StructFieldSet Machine.underlying go!"id") (PairV #x #y) (Val #(({ x with id' := y } : Machine)))
   get_localEphemeral : ∀ (x : Machine), go.IsGoStepPureDetTagged under (StructFieldGet Machine.underlying go!"localEphemeral") #x (Val #(x.localEphemeral'))
   set_localEphemeral : ∀ (x : Machine) (y : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey), go.IsGoStepPureDetTagged under (StructFieldSet Machine.underlying go!"localEphemeral") (PairV #x #y) (Val #(({ x with localEphemeral' := y } : Machine)))
   get_remoteStatic : ∀ (x : Machine), go.IsGoStepPureDetTagged under (StructFieldGet Machine.underlying go!"remoteStatic") #x (Val #(x.remoteStatic'))
@@ -4107,7 +4559,7 @@ class Machine.TypeAssumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [Go
   get_bodyLen : ∀ (x : Machine), go.IsGoStepPureDetTagged under (StructFieldGet Machine.underlying go!"bodyLen") #x (Val #(x.bodyLen'))
   set_bodyLen : ∀ (x : Machine) (y : w64), go.IsGoStepPureDetTagged under (StructFieldSet Machine.underlying go!"bodyLen") (PairV #x #y) (Val #(({ x with bodyLen' := y } : Machine)))
   method_set : go.MethodSetIs Machine.ty []
-  ptr_method_set : go.MethodSetIs (go.GoType.PointerType Machine.ty) [(go!"GenActFour", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"GenActOne", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"GenActThree", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"GenActTwo", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"ReadBody", (some (go.signature.Signature [_root_.Perennial.io.Reader.ty, (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"ReadHeader", (some (go.signature.Signature [_root_.Perennial.io.Reader.ty] false [go.uint32, go.error]))), (go!"ReadMessage", (some (go.signature.Signature [_root_.Perennial.io.Reader.ty] false [(go.GoType.SliceType go.byte), go.error]))), (go!"RecvActFour", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RecvActOne", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RecvActThree", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RecvActTwo", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RemoteStatic", (some (go.signature.Signature [] false [_root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty, go.error]))), (go!"WriteMessage", (some (go.signature.Signature [_root_.Perennial.io.Writer.ty, (go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.advance", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.checkAct", (some (go.signature.Signature [(go.GoType.SliceType go.byte), go.int, go.string] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decapsulate", (some (go.signature.Signature [_root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty, (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.encrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.encryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.expect", (some (go.signature.Signature [go.bool, step.ty] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.expectTransport", (some (go.signature.Signature [] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.finish", (some (go.signature.Signature [go.error, step.ty] false []))), (go!"github.com/roasbeef/pq-bolt-noise.genActFour", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.genActOne", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.genActTwo", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKey", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKeyWithSalt", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte), (go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeSymmetric", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixKey", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.nonceBytes", (some (go.signature.Signature [] false [(go.GoType.ArrayType 12 go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActFour", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActOne", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActThree", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActTwo", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.rotateKey", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.split", (some (go.signature.Signature [] false [cipherState.ty, cipherState.ty])))]
+  ptr_method_set : go.MethodSetIs (go.GoType.PointerType Machine.ty) [(go!"GenActFour", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"GenActOne", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"GenActThree", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"GenActTwo", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"ReadBody", (some (go.signature.Signature [_root_.Perennial.io.Reader.ty, (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"ReadHeader", (some (go.signature.Signature [_root_.Perennial.io.Reader.ty] false [go.uint32, go.error]))), (go!"ReadMessage", (some (go.signature.Signature [_root_.Perennial.io.Reader.ty] false [(go.GoType.SliceType go.byte), go.error]))), (go!"RecvActFour", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RecvActOne", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RecvActThree", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RecvActTwo", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"RemoteStatic", (some (go.signature.Signature [] false [_root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PublicKey.ty, go.error]))), (go!"WriteMessage", (some (go.signature.Signature [_root_.Perennial.io.Writer.ty, (go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.advance", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.checkAct", (some (go.signature.Signature [(go.GoType.SliceType go.byte), go.int, go.string] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decapsulate", (some (go.signature.Signature [_root_.Perennial.github_com.roasbeef.pq_sphinx.kem.PrivateKey.ty, (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.decryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.encrypt", (some (go.signature.Signature [(go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte), (go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.encryptAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [(go.GoType.SliceType go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.expect", (some (go.signature.Signature [go.bool, step.ty] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.expectTransport", (some (go.signature.Signature [] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.finish", (some (go.signature.Signature [go.error, step.ty] false []))), (go!"github.com/roasbeef/pq-bolt-noise.genActFour", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.genActOne", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.genActThree", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.genActTwo", (some (go.signature.Signature [] false [(go.GoType.SliceType go.byte), go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKey", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeKeyWithSalt", (some (go.signature.Signature [(go.GoType.ArrayType 32 go.byte), (go.GoType.ArrayType 32 go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.initializeSymmetric", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixKey", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixKeyAndHash", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.mixPSK", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false []))), (go!"github.com/roasbeef/pq-bolt-noise.nonceBytes", (some (go.signature.Signature [] false [(go.GoType.ArrayType 12 go.byte)]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActFour", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActOne", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActThree", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.recvActTwo", (some (go.signature.Signature [(go.GoType.SliceType go.byte)] false [go.error]))), (go!"github.com/roasbeef/pq-bolt-noise.rotateKey", (some (go.signature.Signature [] false []))), (go!"github.com/roasbeef/pq-bolt-noise.split", (some (go.signature.Signature [] false [cipherState.ty, cipherState.ty])))]
   ptr_GenActFour_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"GenActFour" Machine.GenActFour.impl
   ptr_GenActOne_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"GenActOne" Machine.GenActOne.impl
   ptr_GenActThree_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"GenActThree" Machine.GenActThree.impl
@@ -4138,6 +4590,7 @@ class Machine.TypeAssumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [Go
   ptr_finish_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"finish" Machine.finish.impl
   ptr_genActFour_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"genActFour" Machine.genActFour.impl
   ptr_genActOne_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"genActOne" Machine.genActOne.impl
+  ptr_genActThree_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"genActThree" Machine.genActThree.impl
   ptr_genActTwo_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"genActTwo" Machine.genActTwo.impl
   ptr_initializeKey_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"initializeKey" (LamV "$r"
 (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType symmetricState.ty) go!"initializeKey"))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"symmetricState"))) (Var "$r"))))
@@ -4149,6 +4602,9 @@ class Machine.TypeAssumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [Go
 (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType symmetricState.ty) go!"mixHash"))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"symmetricState"))) (Var "$r"))))
   ptr_mixKey_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"mixKey" (LamV "$r"
 (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType symmetricState.ty) go!"mixKey"))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"symmetricState"))) (Var "$r"))))
+  ptr_mixKeyAndHash_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"mixKeyAndHash" (LamV "$r"
+(App (Val (GoInstruction (MethodResolve (go.GoType.PointerType symmetricState.ty) go!"mixKeyAndHash"))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"symmetricState"))) (Var "$r"))))
+  ptr_mixPSK_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"mixPSK" Machine.mixPSK.impl
   ptr_nonceBytes_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"nonceBytes" (LamV "$r"
 (App (Val (GoInstruction (MethodResolve (go.GoType.PointerType symmetricState.ty) go!"nonceBytes"))) (App (Val (GoInstruction (StructFieldRef Machine.ty go!"symmetricState"))) (Var "$r"))))
   ptr_recvActFour_unfold : MethodUnfold (go.GoType.PointerType Machine.ty) go!"recvActFour" Machine.recvActFour.impl
@@ -4172,6 +4628,8 @@ attribute [instance] Machine.TypeAssumptions.type_repr
   Machine.TypeAssumptions.set_rand
   Machine.TypeAssumptions.get_localStatic
   Machine.TypeAssumptions.set_localStatic
+  Machine.TypeAssumptions.get_id
+  Machine.TypeAssumptions.set_id
   Machine.TypeAssumptions.get_localEphemeral
   Machine.TypeAssumptions.set_localEphemeral
   Machine.TypeAssumptions.get_remoteStatic
@@ -4215,12 +4673,15 @@ attribute [instance] Machine.TypeAssumptions.type_repr
   Machine.TypeAssumptions.ptr_finish_unfold
   Machine.TypeAssumptions.ptr_genActFour_unfold
   Machine.TypeAssumptions.ptr_genActOne_unfold
+  Machine.TypeAssumptions.ptr_genActThree_unfold
   Machine.TypeAssumptions.ptr_genActTwo_unfold
   Machine.TypeAssumptions.ptr_initializeKey_unfold
   Machine.TypeAssumptions.ptr_initializeKeyWithSalt_unfold
   Machine.TypeAssumptions.ptr_initializeSymmetric_unfold
   Machine.TypeAssumptions.ptr_mixHash_unfold
   Machine.TypeAssumptions.ptr_mixKey_unfold
+  Machine.TypeAssumptions.ptr_mixKeyAndHash_unfold
+  Machine.TypeAssumptions.ptr_mixPSK_unfold
   Machine.TypeAssumptions.ptr_nonceBytes_unfold
   Machine.TypeAssumptions.ptr_recvActFour_unfold
   Machine.TypeAssumptions.ptr_recvActOne_unfold
@@ -4336,17 +4797,22 @@ attribute [instance] SEECReader.TypeAssumptions.type_repr
 class Assumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [GoSemanticsFunctions] : Prop where
   cipherState_instance : cipherState.TypeAssumptions
   symmetricState_instance : symmetricState.TypeAssumptions
+  TransportID_instance : TransportID.TypeAssumptions
   KEM_instance : KEM.TypeAssumptions
   schemeKEM_instance : schemeKEM.TypeAssumptions
   step_instance : step.TypeAssumptions
   Machine_instance : Machine.TypeAssumptions
   Params_instance : Params.TypeAssumptions
   SEECReader_instance : SEECReader.TypeAssumptions
+  NewTransportID_unfold : FuncUnfold NewTransportID [] NewTransportID.impl
+  transportIDOf_unfold : FuncUnfold transportIDOf [] transportIDOf.impl
   FromScheme_unfold : FuncUnfold FromScheme [] FromScheme.impl
   readSeed_unfold : FuncUnfold readSeed [] readSeed.impl
   generateKey_unfold : FuncUnfold generateKey [] generateKey.impl
   encapsulate_unfold : FuncUnfold encapsulate [] encapsulate.impl
-  NewMachine_unfold : FuncUnfold NewMachine [] NewMachine.impl
+  NewInitiator_unfold : FuncUnfold NewInitiator [] NewInitiator.impl
+  NewResponder_unfold : FuncUnfold NewResponder [] NewResponder.impl
+  newMachine_unfold : FuncUnfold newMachine [] newMachine.impl
   NewParams_unfold : FuncUnfold NewParams [] NewParams.impl
   ProtocolName_unfold : FuncUnfold ProtocolName [] ProtocolName.impl
   NewSEECReader_unfold : FuncUnfold NewSEECReader [] NewSEECReader.impl
@@ -4355,9 +4821,10 @@ class Assumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [GoSemanticsFun
   import_binary_Assumption : _root_.Perennial.encoding.binary.Assumptions
   import_chacha20poly1305_Assumption : _root_.Perennial.golang_org.x.crypto.chacha20poly1305.Assumptions
   import_hkdf_Assumption : _root_.Perennial.golang_org.x.crypto.hkdf.Assumptions
+  import_hex_Assumption : _root_.Perennial.encoding.hex.Assumptions
+  import_kem_Assumption : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.Assumptions
   import_fmt_Assumption : _root_.Perennial.fmt.Assumptions
   import_io_Assumption : _root_.Perennial.io.Assumptions
-  import_kem_Assumption : _root_.Perennial.github_com.roasbeef.pq_sphinx.kem.Assumptions
   import_rand_Assumption : _root_.Perennial.crypto.rand.Assumptions
   import_errors_Assumption : _root_.Perennial.errors.Assumptions
   import_strings_Assumption : _root_.Perennial.strings.Assumptions
@@ -4365,17 +4832,22 @@ class Assumptions [GooseExts] [GoGlobalContext] [GoLocalContext] [GoSemanticsFun
 
 attribute [instance] Assumptions.cipherState_instance
   Assumptions.symmetricState_instance
+  Assumptions.TransportID_instance
   Assumptions.KEM_instance
   Assumptions.schemeKEM_instance
   Assumptions.step_instance
   Assumptions.Machine_instance
   Assumptions.Params_instance
   Assumptions.SEECReader_instance
+  Assumptions.NewTransportID_unfold
+  Assumptions.transportIDOf_unfold
   Assumptions.FromScheme_unfold
   Assumptions.readSeed_unfold
   Assumptions.generateKey_unfold
   Assumptions.encapsulate_unfold
-  Assumptions.NewMachine_unfold
+  Assumptions.NewInitiator_unfold
+  Assumptions.NewResponder_unfold
+  Assumptions.newMachine_unfold
   Assumptions.NewParams_unfold
   Assumptions.ProtocolName_unfold
   Assumptions.NewSEECReader_unfold
@@ -4384,9 +4856,10 @@ attribute [instance] Assumptions.cipherState_instance
   Assumptions.import_binary_Assumption
   Assumptions.import_chacha20poly1305_Assumption
   Assumptions.import_hkdf_Assumption
+  Assumptions.import_hex_Assumption
+  Assumptions.import_kem_Assumption
   Assumptions.import_fmt_Assumption
   Assumptions.import_io_Assumption
-  Assumptions.import_kem_Assumption
   Assumptions.import_rand_Assumption
   Assumptions.import_errors_Assumption
   Assumptions.import_strings_Assumption

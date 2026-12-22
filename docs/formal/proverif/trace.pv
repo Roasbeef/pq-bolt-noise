@@ -1,0 +1,66 @@
+(* X1X1psk0+mlkem with the BOLT 8 framing: one honest responder, one honest
+   initiator, and an adversary who controls the network, can run either
+   role with keys of its own, and chooses which transport id the honest
+   initiator connects to. The honest responder's static key, and so its
+   transport id, are public. After the sessions, in phase 1, both static keys
+   are given to the adversary. Run it through run.sh, which supplies the
+   libraries. *)
+
+free skR: skey [private].
+free skI: skey [private].
+
+(* Responder authentication: an initiator that accepts act four for the
+   honest responder's transport id agrees with a distinct run of that
+   responder on the whole handshake. *)
+query h: bitstring;
+    inj-event(IAccR(tid(pk(skR)), h)) ==> inj-event(RAct4(tid(pk(skR)), h)).
+
+(* Act two alone authenticates nobody, expected to come out false: anyone
+   who knows the honest responder's public key can send act two with it,
+   and the initiator goes on to act three. *)
+query h: bitstring;
+    event(IAct2(tid(pk(skR)), h)) ==> event(RAct2(tid(pk(skR)), h)).
+
+(* Initiator authentication: when the responder accepts the honest
+   initiator's key, a distinct run of that initiator finished the same
+   handshake with it. *)
+query h: bitstring;
+    inj-event(RAccI(pk(skI), tid(pk(skR)), h)) ==>
+    inj-event(ISend(pk(skI), tid(pk(skR)), h)).
+
+(* Secrecy of the transport keys, through the messages they encrypt, for
+   sessions between the two honest keys, while the static keys are
+   secret (phase 0). *)
+query m: bitstring; event(SentI(tid(pk(skR)), m)) && attacker(m) phase 0.
+query h, m: bitstring; event(SentR(pk(skI), h, m)) && attacker(m) phase 0.
+
+(* Forward secrecy: the same messages stay secret after the adversary is
+   given both static keys (phase 1). For the responder's message this
+   holds only in a session whose initiator it has authenticated. *)
+query m: bitstring; event(SentI(tid(pk(skR)), m)) && attacker(m) phase 1.
+query h, m: bitstring;
+    event(SentR(pk(skI), h, m)) && event(RAccI(pk(skI), tid(pk(skR)), h)) &&
+    attacker(m) phase 1.
+
+(* The limit of the last query, expected to come out false: a message the
+   responder sends in the flight of act four, to a peer that has only
+   claimed the honest initiator's key, is protected by that key alone. *)
+query h, m: bitstring; event(SentR(pk(skI), h, m)) && attacker(m) phase 1.
+
+(* Sanity checks, each expected to come out false, which is how ProVerif
+   reports that the event can happen. *)
+query h: bitstring; event(IAccR(tid(pk(skR)), h)).
+query h: bitstring; event(RAccI(pk(skI), tid(pk(skR)), h)).
+
+(* A message sent to a transport id of the adversary's choosing is not
+   secret. This shows the secrecy queries pass for the right reason. *)
+query x: skey, m: bitstring; event(SentI(tid(pk(x)), m)) && attacker(m).
+
+process
+    out(c, pk(skR));
+    out(c, pk(skI));
+    (
+        (! in(c, idX: bitstring); Initiator(skI, idX))
+        | (! Responder(skR))
+        | (phase 1; out(c, (skI, skR)))
+    )

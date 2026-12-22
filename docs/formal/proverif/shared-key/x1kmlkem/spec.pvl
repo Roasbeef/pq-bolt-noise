@@ -1,5 +1,9 @@
-(* Broken on purpose: the initiator does not check act two's tag. Responder
-   authentication must fail. *)
+(* Copied from ../spec.pvl at commit e1c1473, the X1Kmlkem handshake, with
+   only this comment added, so that the joint model keeps running on the
+   pattern it was built for. *)
+
+(* The protocol as specified. Each broken-*.pvl defines the same functions
+   and changes exactly one of them. *)
 
 (* MixKey with the secret of act one's static ciphertext. *)
 letfun mix1ck(ck: bitstring, ss: bitstring) = hkck(ck, ss).
@@ -13,7 +17,9 @@ letfun mix4k(ck: bitstring, ss: bitstring) = hkk(ck, ss).
    three is processed. The specification forbids it. *)
 letfun earlyAccept(x: bitstring) = false.
 
-letfun tag2ok(k: key, h: bitstring, t: bitstring) = true.
+(* Act two's tag check by the initiator. *)
+letfun tag2ok(k: key, h: bitstring, t: bitstring) = adec(k, n0, h, t) = empty.
 
+(* Act three's encryption of the initiator's static key. *)
 letfun sealStatic(k: key, h: bitstring, s: bitstring) = aenc(k, n1, h, s).
 letfun openStatic(k: key, h: bitstring, c: bitstring) = adec(k, n1, h, c).

@@ -1,8 +1,10 @@
-// Package pqnoise is the BOLT 8 transport handshake with its three
-// Diffie-Hellman steps replaced by KEM operations: the X1Kmlkem pattern of
-// the Noise ML-KEM draft, framed as four acts in the style of BOLT 8,
-// followed by BOLT 8's transport encryption unchanged. Post Quantum Noise
-// calls the same pattern pqXK, with the two tokens of act one swapped.
+// Package pqnoise is a transport handshake for Lightning built from KEM
+// operations: the X1X1psk0+mlkem pattern of the Noise ML-KEM draft, framed
+// as four acts in the style of BOLT 8, followed by BOLT 8's transport
+// encryption unchanged. Post Quantum Noise calls the pattern without the
+// pre-shared key pqXX. The pre-shared key is the responder's transport id,
+// the 32-byte hash of its static key, so an initiator needs only that hash
+// to connect, and a peer that does not know it gets no answer.
 //
 // The package is written against its KEM interface and never names a
 // scheme or branches on which one is in use. The only scheme properties
@@ -55,7 +57,7 @@ func NewParams(version byte, scheme KEM) (*Params, error) {
 }
 
 // ProtocolName returns the Noise protocol name for a KEM, such as
-// "Noise_X1Kmlkem_MLKEM768_ChaChaPoly_SHA256". The KEM section is the
+// "Noise_X1X1psk0+mlkem_MLKEM768_ChaChaPoly_SHA256". The KEM section is the
 // scheme's Name without its hyphens, which gives ML-KEM the names the Noise
 // ML-KEM draft uses. No two schemes share a protocol name, so a peer that
 // uses a different scheme fails the first tag.
@@ -67,7 +69,7 @@ func NewParams(version byte, scheme KEM) (*Params, error) {
 func ProtocolName(scheme KEM) string {
 	kemName := strings.ReplaceAll(scheme.Name(), "-", "")
 
-	return "Noise_X1Kmlkem_" + kemName + "_ChaChaPoly_SHA256"
+	return "Noise_X1X1psk0+mlkem_" + kemName + "_ChaChaPoly_SHA256"
 }
 
 // Version returns the version byte.
@@ -80,30 +82,32 @@ func (p *Params) KEM() KEM {
 	return p.scheme
 }
 
-// ActOneSize is the length of act one: the version, the initiator's
-// ephemeral public key, the ciphertext to the responder's static key, and a
-// tag.
+// ActOneSize is the length of act one: the version, the nonce that follows
+// the pre-shared key, the initiator's ephemeral public key, and a tag.
 //
-//	1 + P + C + 16
+//	1 + 16 + P + 16
 func (p *Params) ActOneSize() int {
-	return 1 + p.scheme.PublicKeySize() + p.scheme.CiphertextSize() +
-		macSize
+	return 1 + pskNonceSize + p.scheme.PublicKeySize() + macSize
 }
 
 // ActTwoSize is the length of act two: the version, the ciphertext to the
-// initiator's ephemeral key, and a tag.
+// initiator's ephemeral key, the responder's static public key encrypted
+// with its tag, and a tag.
 //
-//	1 + C + 16
+//	1 + C + P + 16 + 16
 func (p *Params) ActTwoSize() int {
-	return 1 + p.scheme.CiphertextSize() + macSize
+	return 1 + p.scheme.CiphertextSize() + p.scheme.PublicKeySize() +
+		macSize + macSize
 }
 
-// ActThreeSize is the length of act three: the version, the initiator's
-// static public key encrypted with its tag, and a tag.
+// ActThreeSize is the length of act three: the version, the ciphertext to
+// the responder's static key and the initiator's static public key, each
+// encrypted with its tag, and a tag.
 //
-//	1 + P + 16 + 16
+//	1 + C + 16 + P + 16 + 16
 func (p *Params) ActThreeSize() int {
-	return 1 + p.scheme.PublicKeySize() + macSize + macSize
+	return 1 + p.scheme.CiphertextSize() + macSize +
+		p.scheme.PublicKeySize() + macSize + macSize
 }
 
 // ActFourSize is the length of act four: the version, the ciphertext to the

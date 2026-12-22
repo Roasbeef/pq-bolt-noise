@@ -11,7 +11,8 @@ import (
 
 // This file is the symmetric layer of BOLT 8, kept byte for byte: the
 // ChaCha20-Poly1305 cipher state with BOLT 8's nonce encoding and key
-// rotation, and the Noise symmetric state built on HKDF-SHA256 and SHA-256.
+// rotation, and the Noise symmetric state built on HKDF-SHA256 and SHA-256,
+// with Noise's MixKeyAndHash added for the pre-shared key.
 // Nothing in it depends on the KEM. It is a separate file so that the
 // handshake code in machine.go reads as the pattern and nothing else, and so
 // that the transport test against BOLT 8's own vectors exercises exactly the
@@ -147,6 +148,21 @@ func (s *symmetricState) mixKey(input []byte) {
 	_, _ = h.Read(s.chainingKey[:])
 	_, _ = h.Read(tempKey[:])
 
+	s.initializeKey(tempKey)
+}
+
+// mixKeyAndHash absorbs a pre-shared key, as Noise's MixKeyAndHash does:
+// the three outputs of HKDF(ck, input) are the next chaining key, a value
+// mixed into the handshake hash, and a new temporary key.
+func (s *symmetricState) mixKeyAndHash(input []byte) {
+	h := hkdf.New(sha256.New, input, s.chainingKey[:], nil)
+
+	var tempHash, tempKey [keySize]byte
+	_, _ = h.Read(s.chainingKey[:])
+	_, _ = h.Read(tempHash[:])
+	_, _ = h.Read(tempKey[:])
+
+	s.mixHash(tempHash[:])
 	s.initializeKey(tempKey)
 }
 

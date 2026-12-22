@@ -2,6 +2,8 @@ package pqnoise
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"testing"
@@ -28,11 +30,12 @@ func TestHandshakeAllSchemes(t *testing.T) {
 			// The spec's formulas, written out here from P and C
 			// rather than taken from Params.
 			P, C := s.PublicKeySize(), s.CiphertextSize()
-			require.Len(t, acts[0], 1+P+C+16)
-			require.Len(t, acts[1], 1+C+16)
-			require.Len(t, acts[2], 1+P+16+16)
+			require.Len(t, acts[0], 1+16+P+16)
+			require.Len(t, acts[1], 1+C+P+16+16)
+			require.Len(t, acts[2], 1+C+16+P+16+16)
 			require.Len(t, acts[3], 1+C+16+16)
-			require.Equal(t, 4+3*C+2*P+96, p.params.HandshakeSize())
+			require.Equal(t, 4+16+3*C+3*P+128,
+				p.params.HandshakeSize())
 
 			i, r := p.initiator, p.responder
 			require.Equal(t, i.chainingKey, r.chainingKey)
@@ -147,9 +150,9 @@ func TestBitFlipFields(t *testing.T) {
 
 		// The fields of each act, as lengths in order.
 		fields := [][]int{
-			{1, P, C, macSize},
-			{1, C, macSize},
-			{1, P + macSize, macSize},
+			{1, pskNonceSize, P, macSize},
+			{1, C, P + macSize, macSize},
+			{1, C + macSize, P + macSize, macSize},
 			{1, C + macSize, macSize},
 		}
 		for i, lengths := range fields {
@@ -185,23 +188,124 @@ func TestBitFlipExhaustive(t *testing.T) {
 	}
 }
 
-// TestWrongResponderStatic checks that an initiator that has the wrong
-// static key for the responder fails act one.
-func TestWrongResponderStatic(t *testing.T) {
+// TestWrongTransportID checks that an initiator that has the wrong
+// transport id for the responder fails act one, and that the responder,
+// which must then send nothing, has nothing to send.
+func TestWrongTransportID(t *testing.T) {
 	t.Parallel()
 
 	for _, s := range flipSchemes {
-		p := newPair(t, s, "wrong static")
+		p := newPair(t, s, "wrong id")
 		other := keyFromLabel(t, s, "someone else")
 
 		var err error
-		p.initiator, err = NewMachine(p.params, true, p.initStatic,
-			other.Public(), shake(p.initRandSeed))
+		p.initiator, err = NewInitiator(p.params, p.initStatic,
+			NewTransportID(other.Public()), shake(p.initRandSeed))
 		require.NoError(t, err)
 
 		act, err := p.initiator.GenActOne()
 		require.NoError(t, err)
 		require.ErrorIs(t, p.responder.RecvActOne(act), ErrAuth)
+
+		_, err = p.responder.GenActTwo()
+		require.ErrorIs(t, err, ErrState)
+	}
+}
+
+// impostor returns a responder that holds its own static key but answers
+// act one for the transport id of p's responder, as anyone who knows that
+// id can.
+func impostor(t tb, p *pair) *Machine {
+	t.Helper()
+
+	m, err := NewResponder(p.params,
+		keyFromLabel(t, p.params.scheme, "impostor"),
+		shake([]byte("impostor randomness")))
+	require.NoError(t, err)
+	m.id = NewTransportID(p.respStatic.Public())
+
+	return m
+}
+
+// TestImpostorOwnKey has an impostor that knows the responder's transport
+// id answer act one with act two under its own static key. The initiator
+// must refuse act two with ErrTransportID and never build act three, which
+// would carry its static key to the impostor.
+func TestImpostorOwnKey(t *testing.T) {
+	t.Parallel()
+
+	for _, s := range flipSchemes {
+		p := newPair(t, s, "impostor, own key")
+		m := impostor(t, p)
+
+		act, err := p.initiator.GenActOne()
+		require.NoError(t, err)
+		require.NoError(t, m.RecvActOne(act))
+		act, err = m.GenActTwo()
+		require.NoError(t, err)
+
+		err = p.initiator.RecvActTwo(act)
+		require.ErrorIs(t, err, ErrTransportID)
+		require.False(t, errors.Is(err, ErrAuth))
+
+		_, err = p.initiator.GenActThree()
+		require.ErrorIs(t, err, ErrState)
+	}
+}
+
+// TestImpostorVictimKey has an impostor send act two with the real
+// responder's static public key, which it knows, under keys it computed
+// itself. The initiator accepts act two, as it must, since nothing in act
+// two needs the responder's private key. But act three is sealed under a
+// secret only that key recovers: the impostor cannot read the initiator's
+// static key in it, and cannot build an act four the initiator accepts.
+func TestImpostorVictimKey(t *testing.T) {
+	t.Parallel()
+
+	for _, s := range flipSchemes {
+		p := newPair(t, s, "impostor, victim key")
+		m := impostor(t, p)
+
+		act, err := p.initiator.GenActOne()
+		require.NoError(t, err)
+		require.NoError(t, m.RecvActOne(act))
+
+		// Act two, by hand, with the victim's key in place of its own.
+		ct, ss, err := encapsulate(s, m.rand, m.remoteEphemeral)
+		require.NoError(t, err)
+		m.mixHash(ct)
+		m.mixKey(ss)
+		act = append([]byte{testVersion}, ct...)
+		act = append(act,
+			m.encryptAndHash(p.respStatic.Public().Bytes())...)
+		act = append(act, m.encryptAndHash(nil)...)
+		m.step = stepActThree
+
+		require.NoError(t, p.initiator.RecvActTwo(act))
+		_, err = p.initiator.RemoteStatic()
+		require.ErrorIs(t, err, ErrNotAuthenticated)
+
+		act, err = p.initiator.GenActThree()
+		require.NoError(t, err)
+
+		// The impostor reads the ciphertext field, which is under a
+		// key it has, but decapsulating with its own key gives the
+		// wrong secret, and the static key does not open.
+		require.ErrorIs(t, m.RecvActThree(act), ErrAuth)
+
+		// Its best act four is built without act three's secret. The
+		// rest of act three goes into its transcript first, so the
+		// only thing it gets wrong is the key.
+		first := 1 + s.CiphertextSize() + macSize
+		second := first + s.PublicKeySize() + macSize
+		m.mixHash(act[first:second])
+		m.mixHash(act[second:])
+		m.mixKey(make([]byte, 32))
+		forged := []byte{testVersion}
+		forged = append(forged, m.encryptAndHash(make([]byte,
+			s.CiphertextSize()))...)
+		forged = append(forged, m.encryptAndHash(nil)...)
+		require.ErrorIs(t, p.initiator.RecvActFour(forged), ErrAuth)
 	}
 }
 
@@ -216,14 +320,16 @@ func TestMismatchedParams(t *testing.T) {
 
 	other, err := NewParams(testVersion+1, mlkem768)
 	require.NoError(t, err)
-	resp, err := NewMachine(other, false, p.respStatic, nil, nil)
+	resp, err := NewResponder(other, p.respStatic, nil)
 	require.NoError(t, err)
 	require.ErrorIs(t, resp.RecvActOne(act), ErrVersion)
 
 	// Same version and key, different protocol name.
 	renamed := *p.params
-	renamed.protocolName = []byte("Noise_X1Kmlkem_other_ChaChaPoly_SHA256")
-	resp, err = NewMachine(&renamed, false, p.respStatic, nil, nil)
+	renamed.protocolName = []byte(
+		"Noise_X1X1psk0+mlkem_other_ChaChaPoly_SHA256",
+	)
+	resp, err = NewResponder(&renamed, p.respStatic, nil)
 	require.NoError(t, err)
 	require.ErrorIs(t, resp.RecvActOne(act), ErrAuth)
 }
@@ -345,8 +451,8 @@ func TestOutOfOrder(t *testing.T) {
 	require.ErrorIs(t, err, ErrState)
 }
 
-// TestNewMachineErrors checks the constructor's refusals.
-func TestNewMachineErrors(t *testing.T) {
+// TestConstructorErrors checks the constructors' refusals.
+func TestConstructorErrors(t *testing.T) {
 	t.Parallel()
 
 	s := mlkem768
@@ -354,35 +460,58 @@ func TestNewMachineErrors(t *testing.T) {
 	require.NoError(t, err)
 	sk := keyFromLabel(t, s, "constructor")
 	other := keyFromLabel(t, mlkem512, "constructor")
+	id := NewTransportID(sk.Public())
 
 	_, err = NewParams(0, nil)
 	require.ErrorIs(t, err, ErrNilScheme)
 
-	_, err = NewMachine(nil, true, sk, sk.Public(), nil)
+	_, err = NewInitiator(nil, sk, id, nil)
+	require.ErrorIs(t, err, ErrNilScheme)
+	_, err = NewResponder(nil, sk, nil)
 	require.ErrorIs(t, err, ErrNilScheme)
 
-	_, err = NewMachine(params, true, nil, sk.Public(), nil)
+	_, err = NewInitiator(params, nil, id, nil)
+	require.ErrorIs(t, err, ErrKeys)
+	_, err = NewResponder(params, nil, nil)
 	require.ErrorIs(t, err, ErrKeys)
 
-	_, err = NewMachine(params, true, sk, nil, nil)
+	_, err = NewInitiator(params, other, id, nil)
 	require.ErrorIs(t, err, ErrKeys)
-
-	_, err = NewMachine(params, false, sk, sk.Public(), nil)
-	require.ErrorIs(t, err, ErrKeys)
-
-	_, err = NewMachine(params, false, other, nil, nil)
-	require.ErrorIs(t, err, ErrKeys)
-
-	_, err = NewMachine(params, true, sk, other.Public(), nil)
+	_, err = NewResponder(params, other, nil)
 	require.ErrorIs(t, err, ErrKeys)
 
 	require.Equal(t, byte(testVersion), params.Version())
 	require.Equal(t, s, params.KEM())
 }
 
+// TestTransportID pins the transport id to BIP 340's tagged hash with the
+// tag "lightning/transport_id", computed here without the package's code,
+// and checks that the responder uses its own.
+func TestTransportID(t *testing.T) {
+	t.Parallel()
+
+	sk := keyFromLabel(t, mlkem768, "transport id")
+	tag := sha256.Sum256([]byte("lightning/transport_id"))
+	want := sha256.Sum256(append(append(tag[:], tag[:]...),
+		sk.Public().Bytes()...))
+
+	id := NewTransportID(sk.Public())
+	require.Equal(t, want[:], id[:])
+	require.Equal(t, hex.EncodeToString(want[:]), id.String())
+
+	params, err := NewParams(testVersion, mlkem768)
+	require.NoError(t, err)
+	m, err := NewResponder(params, sk, nil)
+	require.NoError(t, err)
+	require.Equal(t, id, m.id)
+
+	other := keyFromLabel(t, mlkem768, "transport id, other")
+	require.NotEqual(t, id, NewTransportID(other.Public()))
+}
+
 // TestRemoteStaticGate checks when each end learns the other's static key:
-// the initiator after act two, the responder only after it has read a
-// transport message.
+// the initiator after act four, though it has the key from act two, and
+// the responder only after it has read a transport message.
 func TestRemoteStaticGate(t *testing.T) {
 	t.Parallel()
 
@@ -391,22 +520,18 @@ func TestRemoteStaticGate(t *testing.T) {
 	_, err := p.initiator.RemoteStatic()
 	require.ErrorIs(t, err, ErrNotAuthenticated)
 
-	p.runActs(t, 1)
-	_, err = p.initiator.RemoteStatic()
-	require.ErrorIs(t, err, ErrNotAuthenticated)
+	for n := 1; n <= 3; n++ {
+		act := p.genAct(t, n)
+		require.NoError(t, p.recvAct(n, act))
+		_, err = p.initiator.RemoteStatic()
+		require.ErrorIs(t, err, ErrNotAuthenticated, "after act %d", n)
+	}
 
-	act, err := p.responder.GenActTwo()
+	act := p.genAct(t, 4)
+	require.NoError(t, p.recvAct(4, act))
+	got, err := p.initiator.RemoteStatic()
 	require.NoError(t, err)
-	require.NoError(t, p.initiator.RecvActTwo(act))
-	_, err = p.initiator.RemoteStatic()
-	require.NoError(t, err)
-
-	act, err = p.initiator.GenActThree()
-	require.NoError(t, err)
-	require.NoError(t, p.responder.RecvActThree(act))
-	act, err = p.responder.GenActFour()
-	require.NoError(t, err)
-	require.NoError(t, p.initiator.RecvActFour(act))
+	require.Equal(t, p.respStatic.Public().Bytes(), got.Bytes())
 
 	// The responder has the claimed key, but must not report it yet,
 	// even after it has sent its own first message.
@@ -421,9 +546,29 @@ func TestRemoteStaticGate(t *testing.T) {
 	_, err = p.responder.ReadMessage(&buf)
 	require.NoError(t, err)
 
-	got, err := p.responder.RemoteStatic()
+	got, err = p.responder.RemoteStatic()
 	require.NoError(t, err)
 	require.Equal(t, p.initStatic.Public().Bytes(), got.Bytes())
+}
+
+// buildActThree is act three from the initiator's state after act two,
+// with any static key in place of its own.
+func buildActThree(t tb, p *pair, static []byte) []byte {
+	t.Helper()
+
+	i := p.initiator
+	ct, ss, err := encapsulate(p.params.scheme, shake([]byte("enc")),
+		i.remoteStatic)
+	require.NoError(t, err)
+
+	act := []byte{testVersion}
+	act = append(act, i.encryptAndHash(ct)...)
+	i.mixKey(ss)
+	act = append(act, i.encryptAndHash(static)...)
+	act = append(act, i.encryptAndHash(nil)...)
+	i.step = stepActFour
+
+	return act
 }
 
 // TestInitiatorImpersonation has an attacker that knows the victim's static
@@ -441,10 +586,7 @@ func TestInitiatorImpersonation(t *testing.T) {
 
 	// The attacker's act three carries the victim's public key.
 	attacker := p.initiator
-	act := []byte{testVersion}
-	act = append(act, attacker.encryptAndHash(victim.Public().Bytes())...)
-	act = append(act, attacker.encryptAndHash(nil)...)
-	attacker.step = stepActFour
+	act := buildActThree(t, p, victim.Public().Bytes())
 	require.NoError(t, p.responder.RecvActThree(act))
 
 	act, err := p.responder.GenActFour()
@@ -466,35 +608,53 @@ func TestInitiatorImpersonation(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotAuthenticated)
 }
 
-// TestBadKeyWithValidTag checks that a public key in act one or act three
+// TestBadKeyWithValidTag checks that a public key in act one, two or three
 // that does not parse is refused even when the tags verify, which only a
-// peer that knows the handshake keys can arrange.
+// peer that knows the handshake keys can arrange. In act two the key also
+// has to match the transport id, so the test gives the initiator the id of
+// the garbage key.
 func TestBadKeyWithValidTag(t *testing.T) {
 	t.Parallel()
 
 	s := dhkemSecp256k1
 	garbage := bytes.Repeat([]byte{0xff}, s.PublicKeySize())
 
-	// Act one, built by hand with a garbage ephemeral key.
+	// Act one, built by hand with a garbage ephemeral key. Anyone who
+	// knows the transport id can build it.
 	p := newPair(t, s, "bad keys")
 	i := p.initiator
-	ct, ss, err := encapsulate(s, shake([]byte("enc")),
-		p.respStatic.Public())
-	require.NoError(t, err)
+	nonce := make([]byte, pskNonceSize)
+	i.mixPSK(nonce)
 	i.mixHash(garbage)
-	i.mixHash(ct)
-	i.mixKey(ss[:])
-	act := append([]byte{testVersion}, garbage...)
-	act = append(act, ct...)
+	act := append([]byte{testVersion}, nonce...)
+	act = append(act, garbage...)
 	act = append(act, i.encryptAndHash(nil)...)
 	require.ErrorIs(t, p.responder.RecvActOne(act), kem.ErrPublicKey)
+
+	// Act two, with a garbage static key that matches the transport id
+	// the initiator was given, so that only the parse can reject it.
+	p.reset(t)
+	id := transportIDOf(garbage)
+	p.initiator.id, p.responder.id = id, id
+	act, err := p.initiator.GenActOne()
+	require.NoError(t, err)
+	r := p.responder
+	require.NoError(t, r.RecvActOne(act))
+	ct, ss, err := encapsulate(s, r.rand, r.remoteEphemeral)
+	require.NoError(t, err)
+	r.mixHash(ct)
+	r.mixKey(ss)
+	act = append([]byte{testVersion}, ct...)
+	act = append(act, r.encryptAndHash(garbage)...)
+	act = append(act, r.encryptAndHash(nil)...)
+	err = p.initiator.RecvActTwo(act)
+	require.ErrorIs(t, err, kem.ErrPublicKey)
+	require.False(t, errors.Is(err, ErrTransportID))
 
 	// Act three, with a garbage static key under valid tags.
 	p.reset(t)
 	p.runActs(t, 2)
-	act = []byte{testVersion}
-	act = append(act, p.initiator.encryptAndHash(garbage)...)
-	act = append(act, p.initiator.encryptAndHash(nil)...)
+	act = buildActThree(t, p, garbage)
 	require.ErrorIs(t, p.responder.RecvActThree(act), kem.ErrPublicKey)
 }
 
@@ -521,32 +681,26 @@ func TestExplicitRejectionIsAuth(t *testing.T) {
 		require.False(t, errors.Is(err, kem.ErrCiphertext))
 	}
 
-	// Act one: the static ciphertext is in the clear, after the
-	// ephemeral key. A stale offset would damage the key instead and still
-	// give ErrAuth, so first check that the honest act has a ciphertext to
-	// the responder there.
-	p := newPair(t, s, "explicit")
-	act := p.genAct(t, 1)
-	ct := act[1+s.PublicKeySize():][:s.CiphertextSize()]
-	initRand := shake(p.initRandSeed)
-	readN(t, initRand, s.KeySeedSize())
-	_, wantSS, err := encapsulate(s, initRand, p.respStatic.Public())
-	require.NoError(t, err)
-	gotSS, err := s.Decapsulate(p.respStatic, ct)
-	require.NoError(t, err)
-	require.Equal(t, wantSS, gotSS)
-	copy(ct, bad)
-	check(p.recvAct(1, act))
-
 	// Act two: the ephemeral ciphertext is in the clear.
-	p.reset(t)
+	p := newPair(t, s, "explicit")
 	p.runActs(t, 1)
-	act = p.genAct(t, 2)
+	act := p.genAct(t, 2)
 	copy(act[1:], bad)
 	check(p.recvAct(2, act))
 
-	// Act four: the ciphertext is encrypted, so the responder side is
+	// Act three: the ciphertext is encrypted, so the initiator side is
 	// built by hand.
+	p.reset(t)
+	p.runActs(t, 2)
+	i := p.initiator
+	act = []byte{testVersion}
+	act = append(act, i.encryptAndHash(bad)...)
+	i.mixKey(make([]byte, 32))
+	act = append(act, i.encryptAndHash(p.initStatic.Public().Bytes())...)
+	act = append(act, i.encryptAndHash(nil)...)
+	check(p.recvAct(3, act))
+
+	// Act four, likewise from the responder's side.
 	p.reset(t)
 	p.runActs(t, 3)
 	r := p.responder
@@ -574,36 +728,46 @@ func TestRandomnessFailure(t *testing.T) {
 
 	s := mlkem768
 	p := newPair(t, s, "randomness")
+	id := NewTransportID(p.respStatic.Public())
 
-	// Act one fails at its first draw.
-	i, err := NewMachine(p.params, true, p.initStatic,
-		p.respStatic.Public(), failingReader{})
+	// Act one fails at its first draw, the nonce.
+	i, err := NewInitiator(p.params, p.initStatic, id, failingReader{})
 	require.NoError(t, err)
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, errFail)
+	require.ErrorContains(t, err, "act one nonce")
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, ErrState)
 
-	// Act one fails at its second draw, the encapsulation seed, and
+	// Act one fails at its second draw, the ephemeral key seed, and
 	// keeps no ephemeral key.
-	i, err = NewMachine(p.params, true, p.initStatic,
-		p.respStatic.Public(),
-		io.MultiReader(bytes.NewReader(make([]byte, s.KeySeedSize())),
+	i, err = NewInitiator(p.params, p.initStatic, id,
+		io.MultiReader(bytes.NewReader(make([]byte, pskNonceSize)),
 			failingReader{}))
 	require.NoError(t, err)
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, errFail)
-	require.ErrorContains(t, err, "encapsulation seed")
+	require.ErrorContains(t, err, "key seed")
 	require.Nil(t, i.localEphemeral)
 	_, err = i.GenActOne()
 	require.ErrorIs(t, err, ErrState)
 
-	// Act two and act four fail when the responder's randomness does.
+	// Act two fails when the responder's randomness does.
 	p.responder.rand = failingReader{}
 	p.runActs(t, 1)
 	_, err = p.responder.GenActTwo()
 	require.ErrorIs(t, err, errFail)
 
+	// Act three fails when the initiator's does.
+	p.reset(t)
+	p.runActs(t, 2)
+	p.initiator.rand = failingReader{}
+	_, err = p.initiator.GenActThree()
+	require.ErrorIs(t, err, errFail)
+	_, err = p.initiator.GenActThree()
+	require.ErrorIs(t, err, ErrState)
+
+	// Act four fails when the responder's does.
 	p.reset(t)
 	p.runActs(t, 3)
 	p.responder.rand = failingReader{}
@@ -613,49 +777,39 @@ func TestRandomnessFailure(t *testing.T) {
 
 // TestDecapFailureNotSkipped checks that a failed decapsulation ends the
 // act, rather than going on with no secret. If a reader went on, the next
-// key would be HKDF(ck, empty), and anyone who knew ck could forge the tag;
-// in act one ck is public, since it comes from the protocol name and the
-// responder's public key alone. Each forged act here carries a ciphertext
-// the scheme rejects explicitly and a tag under exactly that key.
+// key would be HKDF(ck, empty), and anyone who knew ck could forge the
+// tags; after act one ck is public, since it comes from the protocol name,
+// the transport id and act one alone. Each forged act here carries a
+// ciphertext the scheme rejects explicitly and tags under exactly that
+// key.
 func TestDecapFailureNotSkipped(t *testing.T) {
 	t.Parallel()
 
 	s := dhkemSecp256k1
 	bad := invalidPoint()
-
-	// Act one, forged by anyone who knows the responder's public key.
 	p := newPair(t, s, "decap skipped")
-	e := keyFromLabel(t, s, "forger ephemeral").Public().Bytes()
-	buildActOne := func(ct, ss []byte) []byte {
-		f := p.initiator
-		f.mixHash(e)
-		f.mixHash(ct)
-		f.mixKey(ss)
-		act := append([]byte{testVersion}, e...)
-		act = append(act, ct...)
 
-		return append(act, f.encryptAndHash(nil)...)
-	}
-
-	// The same construction over a real ciphertext is accepted, so the
-	// forgery below is refused for its ciphertext and not its layout.
-	ct, ss, err := encapsulate(s, shake([]byte("enc")),
-		p.respStatic.Public())
-	require.NoError(t, err)
-	require.NoError(t, p.recvAct(1, buildActOne(ct, ss[:])))
-
-	p.reset(t)
-	require.ErrorIs(t, p.recvAct(1, buildActOne(bad, nil)), ErrAuth)
-
-	// Act two, forged from the responder's state.
-	p.reset(t)
+	// Act two, forged from the responder's state, which anyone who knows
+	// the transport id can reproduce.
 	p.runActs(t, 1)
 	f := p.responder
 	f.mixHash(bad)
 	f.mixKey(nil)
 	act := append([]byte{testVersion}, bad...)
+	act = append(act, f.encryptAndHash(p.respStatic.Public().Bytes())...)
 	act = append(act, f.encryptAndHash(nil)...)
 	require.ErrorIs(t, p.recvAct(2, act), ErrAuth)
+
+	// Act three, forged from the initiator's state.
+	p.reset(t)
+	p.runActs(t, 2)
+	f = p.initiator
+	act = []byte{testVersion}
+	act = append(act, f.encryptAndHash(bad)...)
+	f.mixKey(nil)
+	act = append(act, f.encryptAndHash(p.initStatic.Public().Bytes())...)
+	act = append(act, f.encryptAndHash(nil)...)
+	require.ErrorIs(t, p.recvAct(3, act), ErrAuth)
 
 	// Act four, forged from the responder's state.
 	p.reset(t)
@@ -668,23 +822,45 @@ func TestDecapFailureNotSkipped(t *testing.T) {
 	require.ErrorIs(t, p.recvAct(4, act), ErrAuth)
 }
 
-// TestActThreeStaticTagChecked checks that act three is refused when the
-// encrypted static key does not verify, even if the final tag would verify
-// on a hash that skipped it. Such a tag needs the handshake key, so only
-// the initiator itself could build it.
-func TestActThreeStaticTagChecked(t *testing.T) {
+// TestStaticTagChecked checks that act two and act three are refused when
+// the encrypted static key does not verify, even if the final tag would
+// verify on a hash that skipped it. Such a tag needs the handshake key, so
+// only the sender itself could build it.
+func TestStaticTagChecked(t *testing.T) {
 	t.Parallel()
 
-	p := newPair(t, mlkem768, "act three static")
-	p.runActs(t, 2)
+	s := mlkem768
+	p := newPair(t, s, "static tags")
+	garbage := make([]byte, s.PublicKeySize()+macSize)
 
-	f := p.initiator
-	garbage := make([]byte, mlkem768.PublicKeySize()+macSize)
+	// Act two.
+	p.runActs(t, 1)
+	f := p.responder
+	ct, ss, err := encapsulate(s, f.rand, f.remoteEphemeral)
+	require.NoError(t, err)
+	f.mixHash(ct)
+	f.mixKey(ss)
 	f.nonce++
-	act := append([]byte{testVersion}, garbage...)
+	act := append([]byte{testVersion}, ct...)
+	act = append(act, garbage...)
 	act = append(act, f.encryptAndHash(nil)...)
+	err = p.recvAct(2, act)
+	require.ErrorIs(t, err, ErrAuth)
+	require.False(t, errors.Is(err, ErrTransportID))
 
-	err := p.recvAct(3, act)
+	// Act three.
+	p.reset(t)
+	p.runActs(t, 2)
+	f = p.initiator
+	ct, ss, err = encapsulate(s, shake([]byte("enc")), f.remoteStatic)
+	require.NoError(t, err)
+	act = []byte{testVersion}
+	act = append(act, f.encryptAndHash(ct)...)
+	f.mixKey(ss)
+	f.nonce++
+	act = append(act, garbage...)
+	act = append(act, f.encryptAndHash(nil)...)
+	err = p.recvAct(3, act)
 	require.ErrorIs(t, err, ErrAuth)
 	require.False(t, errors.Is(err, kem.ErrPublicKey))
 }

@@ -3,10 +3,11 @@
    fv-round tree) onto this repository's primitives, so that one node's
    static KEM key can serve both protocols. The changes from the original
    are of type only: a public key and a shared secret are bitstrings here,
-   as in ../prims.pvl, the version constant is the handshake's ver (one
+   as in x1kmlkem/prims.pvl, the version constant is the handshake's ver (one
    public constant serves both, which can only help the adversary), and
-   the hop takes its private key as a parameter. Loaded after ../prims.pvl,
-   a KEM library, ../spec.pvl, ../proto.pvl and a kdf-*.pvl library.
+   the hop takes its private key as a parameter. Loaded after
+   x1kmlkem/prims.pvl, a KEM library, x1kmlkem/spec.pvl, x1kmlkem/proto.pvl
+   and a kdf-*.pvl library.
 
    The stream cipher is non-malleable symmetric encryption here, as in the
    original; the replacement rules below give the adversary what a stream
@@ -28,7 +29,7 @@ fun senc(key, bitstring): bitstring.
 reduc forall k: key, m: bitstring; sdec(k, senc(k, m)) = m.
 
 (* A decrypted onion frame (oframe, to keep it apart from the transport
-   frame of ../prims.pvl): payload, next_hmac, and the bytes after it. *)
+   frame of x1kmlkem/prims.pvl): payload, next_hmac, and the bytes after it. *)
 fun oframe(bitstring, bitstring, bitstring): bitstring [data].
 
 (* A failure message before encryption: the tag and the message. *)

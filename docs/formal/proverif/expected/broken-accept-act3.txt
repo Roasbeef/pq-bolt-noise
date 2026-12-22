@@ -1,11 +1,12 @@
-RESULT inj-event(IAccR(pk(skR[]),h)) ==> inj-event(RAct2(pk(skR[]),h)) is true.
-RESULT inj-event(RAccI(pk(skI[]),pk(skR[]),h)) ==> inj-event(ISend(pk(skI[]),pk(skR[]),h)) is false.
-RESULT (even event(RAccI(pk(skI[]),pk(skR[]),h)) ==> event(ISend(pk(skI[]),pk(skR[]),h)) is false.)
-RESULT not (event(SentI(pk(skR[]),m_1)) && attacker(m_1)) is true.
+RESULT inj-event(IAccR(tid(pk(skR[])),h)) ==> inj-event(RAct4(tid(pk(skR[])),h)) is true.
+RESULT event(IAct2(tid(pk(skR[])),h)) ==> event(RAct2(tid(pk(skR[])),h)) is false.
+RESULT inj-event(RAccI(pk(skI[]),tid(pk(skR[])),h)) ==> inj-event(ISend(pk(skI[]),tid(pk(skR[])),h)) is false.
+RESULT (even event(RAccI(pk(skI[]),tid(pk(skR[])),h)) ==> event(ISend(pk(skI[]),tid(pk(skR[])),h)) is false.)
+RESULT not (event(SentI(tid(pk(skR[])),m_1)) && attacker(m_1)) is true.
 RESULT not (event(SentR(pk(skI[]),h,m_1)) && attacker(m_1)) is true.
-RESULT not (event(SentI(pk(skR[]),m_1)) && attacker_p1(m_1)) is true.
-RESULT not (event(SentR(pk(skI[]),h,m_1)) && event(RAccI(pk(skI[]),pk(skR[]),h)) && attacker_p1(m_1)) is true.
+RESULT not (event(SentI(tid(pk(skR[])),m_1)) && attacker_p1(m_1)) is true.
+RESULT not (event(SentR(pk(skI[]),h,m_1)) && event(RAccI(pk(skI[]),tid(pk(skR[])),h)) && attacker_p1(m_1)) is true.
 RESULT not (event(SentR(pk(skI[]),h,m_1)) && attacker_p1(m_1)) is true.
-RESULT not event(IAccR(pk(skR[]),h)) is false.
-RESULT not event(RAccI(pk(skI[]),pk(skR[]),h)) is false.
-RESULT not (event(SentI(pk(x),m_1)) && attacker_p1(m_1)) is false.
+RESULT not event(IAccR(tid(pk(skR[])),h)) is false.
+RESULT not event(RAccI(pk(skI[]),tid(pk(skR[])),h)) is false.
+RESULT not (event(SentI(tid(pk(x)),m_1)) && attacker_p1(m_1)) is false.

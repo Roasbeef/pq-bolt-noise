@@ -2,16 +2,18 @@
 title: "Source: Post Quantum Noise"
 type: source
 updated: 2026-12-21
-sources: [docs/raw/2026-12-07-pq-noise-paper.md]
+sources: [docs/raw/2026-12-07-pq-noise-paper.md, docs/spec/pq-transport.md, docs/adr/005-connect-by-node-id.md]
 ---
 
 # Source: Post Quantum Noise
 
 Yawning Angel, Benjamin Dowling, Andreas Hülsing, Peter Schwabe and Florian
-Weber, eprint 2022/539. It gives the KEM form of every Noise pattern, and the
-form of XK is pqXK. This repository implements it with the first message's
-tokens in the order of the [Noise ML-KEM draft](noise-mlkem-draft.md); see
-[the pattern](../concepts/pqxk-pattern.md). Pointer and notes: [raw file](../../raw/2026-12-07-pq-noise-paper.md).
+Weber, eprint 2022/539. It gives the KEM form of every Noise pattern. The
+form of XK is pqXK, which draft 0 of the spec implemented as the [Noise
+ML-KEM draft](noise-mlkem-draft.md)'s `X1Kmlkem`. The current
+[pattern](../concepts/pqxk-pattern.md) has the tokens of its pqXX with a
+pre-shared key added; whether the paper's analysis covers the pre-shared key
+was not checked. Pointer and notes: [raw file](../../raw/2026-12-07-pq-noise-paper.md).
 
 ## How it was read
 
@@ -33,7 +35,10 @@ the draft lacked. See [SEEC](../concepts/seec.md) and
 
 The paper's generated pseudocode for pqXK, Algorithm 16, departs from its own
 prose in three places and has one internal inconsistency in the receive
-function for message two. The spec's "Choices the source does not settle"
-table lists each. Table 2 gives the stages at which each authentication
+function for message two; ADR-001 and ADR-002 record the choices draft 0
+made, and the spec carries them over where they still apply. Algorithm 17,
+for pqXX, was read but has not been compared with the current pattern line
+by line. Table 2 gives, for pqXK, the stages at which each authentication
 property starts to hold, which the
-[four acts](../concepts/four-acts-and-initiator-authentication.md) page uses.
+[four acts](../concepts/four-acts-and-initiator-authentication.md) page uses
+for draft 0; the stages for pqXX were not recorded.

@@ -6,20 +6,24 @@ import PqNoise
 # The model against the Go vectors
 
 Each `#guard` runs a function of the model on the real SHA-256, HKDF-SHA256
-and ChaCha20-Poly1305 of the harness and compares the result with
+(with two and with three outputs) and ChaCha20-Poly1305 of the harness and compares the result with
 `testdata/vectors.json`, for all four vectors. The build fails on any
 mismatch.
 
 What is checked, per vector:
 
 * `Sym.init` gives the recorded initial chaining key, and `startSym` the
-  recorded initial handshake hash, so the protocol name, the prologue and the
-  responder's key are absorbed as the model says.
+  recorded initial handshake hash, so the protocol name and the prologue are
+  absorbed as the model says.
+* `transportId` of the responder's static key is the recorded transport id,
+  the value `id.go` computes.
 * Every act parses under `parseAct` with the vector's version byte and the
   KEM's sizes, and `chain` over its fields takes the recorded hash before the
-  act to the recorded hash after it.
-* `transcript` of the four acts is the recorded final hash. This is the
-  function `handshake_transcript` and `transcript_binds` are about.
+  act to the recorded hash after it, with `pskHash` of the transport id in
+  front of act one's fields.
+* `transcript` of the transport id and the four acts is the recorded final
+  hash. This is the function `handshake_transcript` and `transcript_binds`
+  are about.
 * `Sym.split` of the recorded final chaining key gives the two recorded
   transport keys.
 * `writeMsg` under the responder's cipher gives its recorded first message,
@@ -30,11 +34,13 @@ What is checked, per vector:
 
 * `handshake`, the honest run of `Handshake.lean`, run end to end: both
   ends, all eight act functions, on the harness's SHA-256, HKDF and
-  ChaCha20-Poly1305 and on `replayKEM`, gives the four recorded acts byte for
-  byte, the recorded transport keys on both ends, and the recorded final
-  hash on both ends. So every chaining key, every AEAD tag and the
-  encrypted static key and ciphertext of acts three and four are recomputed
-  by the model and agree with the Go code.
+  ChaCha20-Poly1305 and on `replayKEM`, with the initiator built from the
+  responder's transport id alone, gives the four recorded acts byte for
+  byte, the recorded transport keys on both ends, the recorded final hash on
+  both ends, the responder's static key at the initiator and the initiator's
+  at the responder. So every chaining key, every AEAD tag, the encrypted
+  static keys of acts two and three and the encrypted ciphertexts of acts
+  three and four are recomputed by the model and agree with the Go code.
 
 What is not checked: the KEM itself. `replayKEM` answers each operation from
 the vector's record of what the Go KEM returned, and refuses anything else,
@@ -132,7 +138,7 @@ def replayKEM (v : Vector) : KEM where
 /-- The suite of a vector: the real hash, the vector's version byte, name and
 sizes. -/
 def suite (v : Vector) : Suite :=
-  ⟨sizesKEM v.pkSize v.ctSize, chachaAEAD, sha256Ops, v.version.toUInt8,
+  ⟨sizesKEM v.pkSize v.ctSize, chachaAEAD, sha256Ops, sha256Hkdf3, v.version.toUInt8,
     v.protocolName.toUTF8.toList⟩
 
 /-- The field lengths of each act, in order. -/
@@ -142,22 +148,30 @@ def lensOf (v : Vector) : List (List Nat) :=
 /-- The initial chaining key and hash. -/
 def checkInit (v : Vector) : Bool :=
   (Sym.init sha256Ops (suite v).name).ck == hex v.initCk &&
-    (startSym (suite v) (hex v.responderStatic)).h == hex v.initH
+    (startSym (suite v)).h == hex v.initH
+
+/-- The responder's transport id. -/
+def checkId (v : Vector) : Bool :=
+  transportId (suite v) (hex v.responderStatic) == hex v.responderId
 
 /-- Each act parses, and `chain` over its fields takes the hash before it to
-the hash after it. -/
+the hash after it. Act one's fields follow what the pre-shared key mixes in,
+which is computed from the recorded initial chaining key. -/
 def checkActs (v : Vector) : Bool :=
+  let psk := pskHash (suite v) (hex v.initCk) (hex v.responderId)
   let befores := hex v.initH :: v.acts.map (hex ·.h)
-  (v.acts.zip (befores.zip (lensOf v))).all fun (a, hb, lens) =>
+  let prefixes : List (List Bytes) := [psk] :: List.replicate 3 []
+  (v.acts.zip (befores.zip ((lensOf v).zip prefixes))).all fun (a, hb, lens, pre) =>
     let act := hex a.act
     (parseAct (suite v).version lens act).isSome &&
-      chain sha256Ops hb (cut lens act.tail) == hex a.h
+      chain sha256Ops hb (pre ++ cut lens act.tail) == hex a.h
 
-/-- `transcript` of the four acts is the final recorded hash. -/
+/-- `transcript` of the transport id and the four acts is the final recorded
+hash. -/
 def checkTranscript (v : Vector) : Bool :=
   match v.acts.getLast? with
   | some last =>
-    transcript (suite v) (hex v.responderStatic) (v.acts.map (hex ·.act)) == hex last.h
+    transcript (suite v) (hex v.responderId) (v.acts.map (hex ·.act)) == hex last.h
   | none => false
 
 /-- The final chaining key. -/
@@ -187,32 +201,39 @@ def checkMsgs (v : Vector) : Bool :=
 /-- The suite of a vector for running the handshake: the replayed KEM and
 the harness's hash and AEAD. -/
 def replaySuite (v : Vector) : Suite :=
-  ⟨replayKEM v, chachaAEAD, sha256Ops, v.version.toUInt8, v.protocolName.toUTF8.toList⟩
+  ⟨replayKEM v, chachaAEAD, sha256Ops, sha256Hkdf3, v.version.toUInt8,
+    v.protocolName.toUTF8.toList⟩
 
 /-- The key pair a seed derives under `replayKEM`. -/
 def keyPair (v : Vector) (seed : Bytes) : Option (KeyPair (replayKEM v)) :=
   ((replayKEM v).keygen seed).map fun (pk, sk) => ⟨pk, sk⟩
 
 /-- `handshake` on the replayed KEM gives the recorded acts, transport keys
-and final hash, on both ends. -/
+and final hash, on both ends, and each end holds the other's static key. -/
 def checkHandshake (v : Vector) : Bool :=
   match keyPair v (hex v.initKeySeed), keyPair v (hex v.respKeySeed), v.encs,
       v.acts.getLast? with
-  | some si, some sr, [e1, e2, e4], some last =>
-    -- The fields are e1, eKey, e2, e4.
-    let σ : Seeds := ⟨hex e1.seed, hex v.ephSeed, hex e2.seed, hex e4.seed⟩
+  | some si, some sr, [e2, e3, e4], some last =>
+    -- The fields are nonce, eKey, e2, e3, e4.
+    let σ : Seeds := ⟨hex v.nonce, hex v.ephSeed, hex e2.seed, hex e3.seed, hex e4.seed⟩
     match handshake (replaySuite v) si sr σ with
     | some (i, r, acts) =>
       acts == v.acts.map (hex ·.act) &&
         i.tr.send.key == hex v.initSend && r.tr.recv.key == hex v.initSend &&
         i.tr.recv.key == hex v.respSend && r.tr.send.key == hex v.respSend &&
-        i.tr.h == hex last.h && r.tr.h == hex last.h
+        i.tr.h == hex last.h && r.tr.h == hex last.h &&
+        i.rs.1 == hex v.responderStatic && r.rsClaimed.1 == hex v.initiatorStatic
     | none => false
   | _, _, _, _ => false
 
 /-- The HKDF known answers. -/
 def checkHkdf : Bool :=
   hkdfKATs.all fun (salt, ikm, k1, k2) => sha256Ops.hkdf (hex salt) (hex ikm) == (hex k1, hex k2)
+
+/-- The known answers of HKDF with three outputs. -/
+def checkHkdf3 : Bool :=
+  hkdf3KATs.all fun (salt, ikm, k1, k2, k3) =>
+    sha256Hkdf3 (hex salt) (hex ikm) == (hex k1, hex k2, hex k3)
 
 /-- The ChaCha20-Poly1305 known answers, sealing and opening. -/
 def checkAead : Bool :=
@@ -232,10 +253,12 @@ def checkAeadTamper : Bool :=
   | none => false
 
 #guard checkHkdf
+#guard checkHkdf3
 #guard checkAead
 #guard checkAeadTamper
 #guard vectors.length == 4
 #guard vectors.all checkInit
+#guard vectors.all checkId
 #guard vectors.all checkActs
 #guard vectors.all checkTranscript
 #guard vectors.all checkSplit

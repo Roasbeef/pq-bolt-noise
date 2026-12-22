@@ -6,10 +6,10 @@ import PqNoise.Handshake
 Each block below is a call the Go machine rejects at run time with
 `ErrState`, written against the indexed types. `#guard_msgs` checks that
 Lean rejects it with exactly the error shown, so the file builds only if
-every one of these calls is a type error. The last two blocks show that the
-transport ciphers and the ephemeral key are absent from the types of the
-stages that must not have them, and the final example that they are present
-where they should be.
+every one of these calls is a type error. The last four blocks show that the
+transport ciphers, the responder's static key and the ephemeral key are
+absent from the types of the stages that must not have them, and the final
+examples that the ciphers are present where they should be.
 -/
 
 namespace PqNoise
@@ -28,7 +28,7 @@ in the application
   genAct3 S st
 -/
 #guard_msgs in
-example (st : State S .initiator .start) := genAct3 S st
+example (st : State S .initiator .start) (x : Bytes) := genAct3 S st x
 
 -- An initiator cannot send act one twice: after act one its state is at `.act1`.
 /--
@@ -70,7 +70,7 @@ in the application
   genAct3 S st
 -/
 #guard_msgs in
-example (st : State S .initiator .act1) := genAct3 S st
+example (st : State S .initiator .act1) (x : Bytes) := genAct3 S st x
 
 -- A responder cannot run an initiator's act.
 /--
@@ -159,6 +159,15 @@ of type `RAct3 S`
 -/
 #guard_msgs in
 example (st : State S .responder .act3) := st.tr
+
+-- An initiator holds no responder key before act two: only its transport id.
+/--
+error: Invalid field `rs`: The environment does not contain `PqNoise.IAct1.rs`, so it is not possible to project the field `rs` from an expression
+  st
+of type `IAct1 S`
+-/
+#guard_msgs in
+example (st : State S .initiator .act1) := st.rs
 
 -- The ephemeral secret key is gone once act two has been read.
 /--

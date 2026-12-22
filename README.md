@@ -3,7 +3,7 @@
 The BOLT 8 transport handshake with its three Diffie-Hellman steps replaced
 by KEM operations. It follows the
 [Noise ML-KEM draft](https://github.com/noiseprotocol/noise_update/blob/main/NoiseMLKEM.md)'s
-`X1Kmlkem`, the KEM form of the XK pattern Lightning uses today, and is
+`X1X1psk0+mlkem`, so a node is reached with a 32-byte hash of its key, and is
 hybrid throughout: the mandatory suite is ML-KEM-768 with P-521.
 
 This is a research implementation of a draft. No version byte is assigned,
@@ -21,30 +21,39 @@ every message on the link and the identity of the initiator.
 
 A KEM isn't a drop-in for Diffie-Hellman. Only the owner of a public key can
 decapsulate, and only the encapsulating side picks the secret, so each
-Diffie-Hellman result becomes a ciphertext that travels one way. `es` and
-`ee` carry over directly. `se` doesn't: the responder can't encapsulate to
-the initiator's static key until act three delivers it. So there's a fourth
-act:
+Diffie-Hellman result becomes a ciphertext that travels one way. The KEM form
+of XK encapsulates to the responder's static key in act one, so the initiator
+needs that key first, and at 1,250 bytes it doesn't fit in a node URI the way
+BOLT 8's 33 bytes do.
+
+So the responder sends its key in act two, and the initiator dials with a
+32-byte _transport id_, a tagged hash of that key, used as a pre-shared key:
 
 ```text
-X1Kmlkem:
-  <- s
-  ...
-  -> e, skem
-  <- ekem
-  -> s
+X1X1psk0+mlkem:
+  -> psk, r, e
+  <- ekem, s
+  -> skem, s
   <- skem
 ```
 
-The `<- s` above the dots is the responder's static key, which the initiator
-knows before it connects, as in BOLT 8. On the wire the acts are:
+A node URI is `<transport id>@host:port`. On the wire the acts are:
 
 ```text
-act 1  ->  version | ephemeral pk | ct to responder's static key | tag
-act 2  <-  version | ct to initiator's ephemeral key | tag
-act 3  ->  version | encrypted static pk of initiator | tag
+act 1  ->  version | nonce | ephemeral pk | tag
+act 2  <-  version | ct to initiator's ephemeral key | encrypted static pk of responder | tag
+act 3  ->  version | encrypted ct to responder's static key | encrypted static pk of initiator | tag
 act 4  <-  version | encrypted ct to initiator's static key | tag
 ```
+
+The id isn't a secret (anyone can hash a key from a `node_announcement`), and
+it authenticates nobody. It does two things. A peer that doesn't know the id
+fails act one and gets nothing back, so scanning the network doesn't turn up
+static keys, as with BOLT 8. And the initiator checks the key in act two
+against the id before it sends act three, which carries its own static key
+encrypted to the key it just checked. Act four authenticates the responder,
+since only the holder of that key could decapsulate act three. The nonce `r`
+keeps act one's key fresh per connection.
 
 The responder can send act four and its own `init` in one flight, so the
 extra act costs no round trip before the responder's first message and half
@@ -61,9 +70,10 @@ Everything symmetric is BOLT 8's, byte for byte.
 | Choice | Why | Record |
 |---|---|---|
 | The KEM form of XK, not XK plus an ephemeral KEM exchange (Noise HFS) | HFS keeps three acts, but only confidentiality becomes post-quantum; authentication stays on the curve | [ADR-001](docs/adr/001-pqxk-four-acts.md) |
-| The Noise ML-KEM draft's pattern, act order and names | It's the Noise project's own, and it has test vectors | [ADR-002](docs/adr/002-noise-draft-x1kmlkem.md) |
+| The Noise ML-KEM draft's names and token rules | It's the Noise project's own, and it has test vectors | [ADR-002](docs/adr/002-noise-draft-x1kmlkem.md) |
 | The draft's hybrid layout, with packed P-521 points instead of x-only | Same 66 bytes, keeps the parity of y. Not interoperable with the draft's `P521`, so the suites are named `P521packed` | [ADR-003](docs/adr/003-draft-hybrids-packed-p521.md) |
 | `ML-KEM-768+P521packed` is mandatory, and the transport key is not the onion key | Hybrid at every step; each key rotates on its own schedule | [ADR-004](docs/adr/004-mandatory-hybrid-separate-keys.md) |
+| `X1X1psk0+mlkem`, with the hash of the transport key as the pre-shared key | A URI carries 32 bytes, scanning finds nothing, and the check is a single hash with no signature in the handshake | [ADR-005](docs/adr/005-connect-by-node-id.md) |
 
 The KEM is a parameter: the handshake takes a small `KEM` interface and never
 names a scheme. `FromScheme` adapts any `kem.Scheme` from
@@ -75,37 +85,42 @@ keys.
 ## Sizes
 
 Selected rows from `make sizes`, in bytes. `P` is the public key and `C` the
-ciphertext; the acts are `1+P+C+16`, `1+C+16`, `1+P+32` and `1+C+32`.
+ciphertext; the acts are `1+16+P+16`, `1+C+P+32`, `1+C+P+48` and `1+C+32`.
 
 | Scheme | P | C | Act 1 | Act 2 | Act 3 | Act 4 | Total |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | BOLT 8 (secp256k1 XK) | 33 | - | 50 | 50 | 66 | - | 166 |
-| **ML-KEM-768+P521packed** (mandatory) | 1,250 | 1,154 | 2,421 | 1,171 | 1,283 | 1,187 | 6,062 |
-| ML-KEM-1024+P521packed | 1,634 | 1,634 | 3,285 | 1,651 | 1,667 | 1,667 | 8,270 |
-| ML-KEM-512 | 800 | 768 | 1,585 | 785 | 833 | 801 | 4,004 |
-| ML-KEM-768 | 1,184 | 1,088 | 2,289 | 1,105 | 1,217 | 1,121 | 5,732 |
-| ML-KEM-1024 | 1,568 | 1,568 | 3,153 | 1,585 | 1,601 | 1,601 | 7,940 |
-| Kaiburr-1792 | 2,720 | 3,072 | 5,809 | 3,089 | 2,753 | 3,105 | 14,756 |
+| **ML-KEM-768+P521packed** (mandatory) | 1,250 | 1,154 | 1,283 | 2,437 | 2,453 | 1,187 | 7,360 |
+| ML-KEM-1024+P521packed | 1,634 | 1,634 | 1,667 | 3,301 | 3,317 | 1,667 | 9,952 |
+| ML-KEM-512 | 800 | 768 | 833 | 1,601 | 1,617 | 801 | 4,852 |
+| ML-KEM-768 | 1,184 | 1,088 | 1,217 | 2,305 | 2,321 | 1,121 | 6,964 |
+| ML-KEM-1024 | 1,568 | 1,568 | 1,601 | 3,169 | 3,185 | 1,601 | 9,556 |
+| Kaiburr-1792 | 2,720 | 3,072 | 2,753 | 5,825 | 5,841 | 3,105 | 17,524 |
 
-A handshake happens once per connection, and P-521 adds 330 bytes to
-ML-KEM-768's total.
+A handshake happens once per connection, and P-521 adds 396 bytes to
+ML-KEM-768's total. Sending the responder's key in act two costs 1,298 bytes
+over the `X1Kmlkem` of the first draft (6,062 bytes), which needed the key in
+advance.
 
 ## Use
 
 ```go
 params, _ := pqnoise.NewParams(1, pqnoise.FromScheme(kem.MLKEM768))
 
-initiator, _ := pqnoise.NewMachine(params, true, initKey, respKey.Public(), rand.Reader)
-responder, _ := pqnoise.NewMachine(params, false, respKey, nil, rand.Reader)
+// The initiator knows only the responder's transport id, from a URI.
+id := pqnoise.NewTransportID(respKey.Public())
+
+initiator, _ := pqnoise.NewInitiator(params, initKey, id, rand.Reader)
+responder, _ := pqnoise.NewResponder(params, respKey, rand.Reader)
 
 act1, _ := initiator.GenActOne()
-_ = responder.RecvActOne(act1)
+_ = responder.RecvActOne(act1) // The initiator knew the id.
 act2, _ := responder.GenActTwo()
-_ = initiator.RecvActTwo(act2) // The responder is authenticated.
+_ = initiator.RecvActTwo(act2) // The key matches the id.
 act3, _ := initiator.GenActThree()
 _ = responder.RecvActThree(act3)
 act4, _ := responder.GenActFour()
-_ = initiator.RecvActFour(act4)
+_ = initiator.RecvActFour(act4) // The responder is authenticated.
 
 _ = initiator.WriteMessage(&conn, []byte("init from initiator"))
 msg, _ := responder.ReadMessage(&conn)
@@ -122,31 +137,31 @@ wrapper are left to the caller.
 
 | Tool | What it shows | What it doesn't |
 |---|---|---|
-| Go tests | Every scheme completes; altered, truncated, reordered and forged acts are rejected; four of the Noise draft's X1Kmlkem vectors and BOLT 8's message encryption vectors are reproduced; 99.7% statement coverage of the handshake package, and two fuzz targets | No one else has consumed this repository's own vectors |
-| [ProVerif](docs/formal/proverif/README.md) | Mutual authentication, secrecy, forward secrecy and initiator identity hiding, with broken variants that fail | Symbolic: every primitive is ideal |
-| [EasyCrypt](docs/formal/easycrypt/README.md) | The initiator's transport keys at acceptance are indistinguishable from random, for ML-KEM alone, from its IND-CCA security and two HKDF assumptions | One session per side, classical adversary; doesn't apply as stated to the mandatory suite, since P-521 key generation can reject a seed; nothing on authentication, forward secrecy or the responder's keys |
+| Go tests | Every scheme completes; altered, truncated, reordered and forged acts are rejected; four of the Noise draft's `X1X1psk0+mlkem` vectors and BOLT 8's message encryption vectors are reproduced; 99.7% statement coverage of the handshake package, and two fuzz targets | No one else has consumed this repository's own vectors |
+| [ProVerif](docs/formal/proverif/README.md) | Mutual authentication, secrecy, forward secrecy, initiator identity hiding, and that a responder whose id is unknown never gives out its key, with broken variants that fail | Symbolic: every primitive is ideal |
+| [EasyCrypt](docs/formal/easycrypt/README.md) | For draft 0's `X1Kmlkem`: the initiator's transport keys at acceptance are indistinguishable from random, for ML-KEM alone, from its IND-CCA security and two HKDF assumptions | Not yet ported to `X1X1psk0+mlkem`, so it says nothing about the current handshake; one session per side, classical adversary; nothing on authentication, forward secrecy or the responder's keys |
 | [Lean](docs/formal/lean/README.md) | Correctness, transcript agreement and rejection of altered acts, over abstract primitives; the model replays the Go vectors byte for byte | No security property |
 | [Goose](docs/formal/goose/README.md) | Five Go function bodies meet their specs | The act functions aren't proven yet |
-| [VCVio](docs/formal/vcvio/README.md) | Three of the EasyCrypt proof's eight game steps, restated in Lean | The bound isn't a theorem there yet |
+| [VCVio](docs/formal/vcvio/README.md) | Three of the EasyCrypt proof's eight game steps, restated in Lean, for `X1Kmlkem` | Not yet ported, and the bound isn't a theorem there yet |
 
 None of this is a security proof of the protocol. Post Quantum Noise proves
-its patterns in a computational model, but this spec departs from the paper
-in a few places the [spec](docs/spec/pq-transport.md#choices-the-source-does-not-settle)
-lists, and nobody has checked that the proof carries over. The KEM code has
+its patterns in a computational model, and its pqXX has this pattern's tokens without the pre-shared key; nobody has
+checked whether that analysis covers the pre-shared key or this framing
+([spec](docs/spec/pq-transport.md#choices-this-document-makes)). The KEM code has
 had no constant-time audit, and secrets aren't zeroized.
 
 ## Open questions
 
-- **Node URI format.** XK needs the responder's whole public key before act
-  one: 1,250 bytes for the mandatory suite, where a URI carries 33 today. The
-  likely answer is a short form: a hash that commits to the node's keys, which
-  each implementation looks up in a local address book, filled mostly from
-  gossip, and checks before act one. That leaves the first connection to an
-  unannounced node that isn't in the book.
+- **Recognizing a node.** Act one's key comes from the transport id and a
+  nonce sent in the clear, so a watcher who knows an id can test a recorded
+  act one against it. That matters where the address doesn't already say
+  which node it is, as behind a shared proxy.
+- **Rotating the transport key.** A new key is a new transport id, and URIs
+  with the old one stop working. How peers learn the new one is open.
 - **Negotiation.** The version byte is unassigned, and how a node that speaks
   both BOLT 8 and this picks between them isn't specified.
-- **Denial of service.** Act one costs the responder a decapsulation before
-  anything is authenticated.
+- **Denial of service.** A peer that knows the id makes the responder
+  encapsulate and send 2,437 bytes before anything is authenticated.
 
 The full list, with the issue that tracks each, is on the
 [open questions page](docs/wiki/open-questions.md).
