@@ -80,7 +80,8 @@ all, plus `Classical.choice` for `message_ops`, which comes from `omega`.
 
 ### Correctness
 
-`handshake_agrees`: for any `KEM`, `AEAD` and `HashOps`, if the three
+`handshake_agrees`: for any `KEM`, any `AEAD` satisfying `AEAD.Correct`,
+and any `HashOps`, if the three
 encapsulations of an honest run succeed and each round trips, then
 `handshake` returns two final states with the initiator's sending cipher
 equal to the responder's receiving cipher and the other way round, the same
@@ -214,8 +215,8 @@ KEM gave in its run: the static and ephemeral key seeds with their public
 keys, and for each of the three encapsulations the public key, seed,
 ciphertext and shared secret. `replayKEM` answers from that record (a secret
 key is its key seed) and fails on any call not in it, so `checkHandshake`
-passes only if the model makes the same KEM calls as `machine.go`, with the
-same seeds, and computes the same acts from the answers: every chaining key,
+passes only if the model makes the same KEM calls as `machine.go`, each seed
+slot paired with the same key, and computes the same acts from the answers: every chaining key,
 every AEAD tag, and the encrypted static key and ciphertext of acts three and
 four. What it does not show is that the KEM's answers are right;
 `TestVectors` checks the record against the Go KEM, and the seeds against

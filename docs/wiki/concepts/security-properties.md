@@ -57,8 +57,12 @@ round trips, that the final hash equals the transcript of the four acts,
 that two different sets of acts with the same transcript imply a named hash
 collision, that the version bytes are not hashed, that an altered act is
 accepted only through a named collision or AEAD forgery, and the transport
-nonce and rekey schedule. It checks the hash chain, the split and the
-transport encryption against `testdata/vectors.json`. None of this is a
+nonce and rekey schedule. It runs the whole honest handshake, on a KEM that
+replays the vectors' recorded KEM outputs, and the transport encryption
+against `testdata/vectors.json`, matching the Go bytes. The
+[Goose workspace](../../formal/goose/README.md) proves five Go function
+bodies, and the [VCVio workspace](../../formal/vcvio/README.md) restates the
+EasyCrypt games with three of their eight steps proved. None of this is a
 security property: it says nothing about an attacker who knows keys, about
 secrecy, or about how likely the named events are.
 

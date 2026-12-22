@@ -192,8 +192,11 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 	}
 
 	// Redraw the seeds the two machines drew, in the order they drew
-	// them, and redo each KEM operation. The acts must carry what this
-	// gives, so the record cannot drift from the run.
+	// them, and redo each KEM operation. Acts one and two carry the
+	// ephemeral key and their ciphertexts in the clear, which ties those to
+	// the run here; the readers must also end where the machines' did, so
+	// the seeds are the ones the run drew. The shared secrets and act
+	// four's ciphertext are tied to the run by the Lean check.
 	initR, respR := shake(initRand), shake(respRand)
 	eSeed := readN(t, initR, s.KeySeedSize())
 	eph, err := s.DeriveKeyPair(eSeed)
@@ -228,6 +231,8 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 	}
 	require.True(t, bytes.Contains(mustHex(t, v.Acts[0].Act),
 		eph.Public().Bytes()))
+	require.Equal(t, readN(t, p.initiator.rand, 32), readN(t, initR, 32))
+	require.Equal(t, readN(t, p.responder.rand, 32), readN(t, respR, 32))
 
 	v.InitiatorSendKey = hx(p.initiator.sendCipher.secretKey[:])
 	v.ResponderSendKey = hx(p.initiator.recvCipher.secretKey[:])

@@ -255,3 +255,15 @@ The handoff, the README and AGENTS.md now describe both workspaces, and the
 handoff's next step is the Goose proofs of the acts and the five unproved
 VCVio steps.
 
+## [2026-12-21] change | Review fixes for the formal workspaces
+
+Two read-only reviews of pull request #22 found no check that cannot fail and
+no hypothesis that empties a theorem. Fixed from them: a module doc in
+`Handshake.lean` and one in the Goose `PkgInit.lean` that predated this
+branch's checks, the wiki overview and security-properties pages, the
+wording of what the replay check shows about seeds, `AEAD.Correct` in the
+correctness summaries, `kem` in the handoff's trusted list, and the VCVio
+README's lead-in to its table. `TestVectors` now also requires both readers
+to end where the machines' did, so an extra draw fails `make check` and not
+only `make lean`; a late extra draw on the responder's reader fails it.
+

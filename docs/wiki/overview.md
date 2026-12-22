@@ -45,10 +45,14 @@ to 47,396 for Kaiburr-6144, against BOLT 8's 166.
 
 The tests, the fuzz targets, the vectors and the ProVerif model are
 described on the [testing](implementation/testing.md) and
-[ProVerif model](implementation/proverif-model.md) pages. Three further
+[ProVerif model](implementation/proverif-model.md) pages. Five further
 formal pieces sit under `docs/formal/`: a joint ProVerif model with one
 static key shared with pq-sphinx's onion, a Lean model that proves
-functional statements over abstract primitives, and an EasyCrypt proof of
+functional statements over abstract primitives and runs the handshake
+against the vectors, a [Goose workspace](../formal/goose/README.md) with
+Perennial proofs of five Go function bodies, a
+[VCVio workspace](../formal/vcvio/README.md) that restates the EasyCrypt
+games and proves three of their eight steps, and an EasyCrypt proof of
 one property, the secrecy of the initiator's transport keys at acceptance
 for one session on each side and classical adversaries. Nothing about the
 protocol's security is proven. The ProVerif models are symbolic and treat

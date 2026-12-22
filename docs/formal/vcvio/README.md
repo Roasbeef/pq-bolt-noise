@@ -90,8 +90,9 @@ The departures are these.
 
 ## What is proved here
 
-Each of these is a theorem with no hypotheses beyond the suite, checked by
-`lake build` and listed in `Axioms.lean`.
+Each of these is checked by `lake build` and listed in `Axioms.lean`. All but
+`initiator_key_secrecy_of_hops` have no hypotheses beyond the suite; that one
+takes the five unproved steps as hypotheses, as its row says.
 
 | Theorem | Statement |
 |---|---|

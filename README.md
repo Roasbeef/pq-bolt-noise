@@ -170,7 +170,8 @@ proof; the computational question is open.
 
 Proven in Lean ([the handshake in Lean](docs/formal/lean/README.md)), as
 functional statements over abstract primitives and not as security
-properties: correctness given KEM round trips, transcript agreement,
+properties: correctness given KEM round trips and an AEAD whose decryption
+inverts encryption, transcript agreement,
 rejection of altered acts unless a named hash collision or AEAD forgery
 occurs, and the transport nonce and rekey schedule. The model is also run
 against `testdata/vectors.json`: the whole honest handshake, on a KEM that

@@ -38,9 +38,11 @@ What is checked, per vector:
 
 What is not checked: the KEM itself. `replayKEM` answers each operation from
 the vector's record of what the Go KEM returned, and refuses anything else,
-so the check shows that the model and `machine.go` make the same KEM calls
-with the same seeds and use the answers the same way, not that the answers
-are right. `TestVectors` checks the record against the Go KEM.
+so the check shows that the model and `machine.go` make the same KEM calls,
+each seed slot paired with the same key, and use the answers the same way,
+not that the answers are right. The seed values are only labels here, since
+the run and the table read the same fields; `TestVectors` checks them, and
+the rest of the record, against SHAKE-256 and the Go KEM.
 
 The structural checks above use a `Suite` whose KEM is a placeholder with
 the vector's sizes; none of the functions they run reads the KEM.

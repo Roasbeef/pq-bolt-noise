@@ -13,10 +13,10 @@ import Perennial.Proof.errors.Base
 The package predicates. Perennial supplies those of the standard library
 packages. The four packages translated as declarations only have no
 initializer to reason about, so their predicate is `True`, as libp521 does
-for crypto/sha3. The proofs here read no package variable of pqnoise, so
-its predicate is `True` as well. A proof that reads one, such as the error
-paths that load `ErrActSize`, will need a richer predicate and a proof of
-the initializer.
+for crypto/sha3. The predicate of pqnoise is `True` as well. The proofs that
+read its package variables, the error paths of `checkAct` and `expect`, take
+`noiseReady` (`Ready.lean`) as a precondition instead of proving it from the
+initializer.
 -/
 
 namespace Perennial

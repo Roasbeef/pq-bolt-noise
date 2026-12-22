@@ -34,8 +34,10 @@ other differences.
 
 The functions follow `machine.go` step by step, with the same order of
 `mixHash`, `mixKey` and AEAD calls, so that the handshake hash and the
-counters are those of the Go code. The vector check confirms the hash chain
-against the Go vectors; the rest is tied to the code only by reading.
+counters are those of the Go code. The vector check runs `handshake`, all
+eight act functions, on a KEM that replays the vectors' recorded KEM outputs
+and matches the Go acts byte for byte (`checkHandshake` in
+`PqNoiseVectors/Check.lean`).
 -/
 
 namespace PqNoise
