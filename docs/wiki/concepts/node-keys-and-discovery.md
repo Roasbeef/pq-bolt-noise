@@ -33,6 +33,12 @@ up a property BOLT 8 has, that a responder never reveals its identity to a
 peer that does not already know it. The draft recommends the full key, and
 ADR-001 keeps XK only and leaves the URI to the handoff.
 
+Since then the owner has proposed a short form (2026-12-21): the URI carries a
+hash that commits to the node's keys, and a local address book maps it to the
+full keys, which are checked against the hash before act one. That covers every
+node the book already holds. The first connection to an unannounced node is
+still open; see [open questions](../open-questions.md).
+
 ## One static KEM key or two
 
 Two. The owner ruled on 2026-12-21

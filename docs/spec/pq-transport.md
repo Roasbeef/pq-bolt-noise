@@ -426,13 +426,13 @@ message, a responder:
 - MUST NOT treat `rs` as the identity of its peer: it MUST NOT associate the
   connection with that node, act on channels, gossip or payments of that
   node, or report the node as connected.
-- MUST NOT send anything it would not send to any peer that claims `rs`.
-  It MAY send its `init` message. Such messages are encrypted under keys
-  that an impostor cannot derive while the claimed initiator's static key
-  stays secret, but they are not forward-secret against an impostor: the
-  ProVerif model finds that an attacker who ran the initiator's side itself
-  and later obtains that static key reads them (see
-  [Security considerations](#security-considerations)).
+- MAY send its `init` message, and MUST NOT send any other. BOLT #1 already
+  requires a node to wait for its peer's `init` before it sends anything
+  else. That `init` is encrypted under keys that an impostor cannot derive
+  while the claimed initiator's static key stays secret, but it is not
+  forward-secret against an impostor: the ProVerif model finds that an
+  attacker who ran the initiator's side itself and later obtains that static
+  key reads it (see [Security considerations](#security-considerations)).
 
 The initiator MUST send a transport message after act four, since nothing
 else authenticates it. Its `init` message (BOLT #1) serves.
@@ -639,8 +639,9 @@ decision recorded in [ADR-001](../adr/001-pqxk-four-acts.md), and the first in
 
 - The version byte of the mandatory suite, `ML-KEM-768+P521packed`
   ([ADR-004](../adr/004-mandatory-hybrid-separate-keys.md)).
-- How the responder's static key reaches the initiator outside gossip: a
-  node URI carrying the whole key, or a hash of it.
+- How the responder's static key reaches the initiator outside gossip. A
+  hash of it is not enough by itself, since act one encapsulates to the key
+  ([#2](https://github.com/Roasbeef/pq-bolt-noise/issues/2)).
 - How a node that speaks both BOLT #8 and this protocol chooses between
   them.
 

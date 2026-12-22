@@ -1,7 +1,7 @@
 ---
 title: Four acts and initiator authentication
 type: concept
-updated: 2026-12-07
+updated: 2026-12-21
 sources: [docs/spec/pq-transport.md, docs/design.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, machine.go, machine_test.go]
 ---
 
@@ -40,8 +40,8 @@ stage 5 in Table 2.
 In the code, `Machine.RemoteStatic` returns `ErrNotAuthenticated` until that
 header has been decrypted, and `TestRemoteStaticGate` and
 `TestInitiatorImpersonation` test it. The spec requires the responder, until
-then, to treat the claimed key as no identity at all and to send nothing it
-would not send to any peer claiming that key.
+then, to treat the claimed key as no identity at all and to send nothing but
+its `init`.
 
 ## What the fourth act costs
 
@@ -58,6 +58,9 @@ is not forward-secret against an attacker who ran the initiator's side under
 the honest initiator's claimed key and later obtains that static key. The
 query for that is false in the model, as expected, while the same query is
 true in a session where the responder has authenticated the initiator. See
-the [ProVerif model](../implementation/proverif-model.md). Whether `init`
-alone is acceptable in that flight is an
-[open owner decision](../open-questions.md).
+the [ProVerif model](../implementation/proverif-model.md). It does not
+matter in practice: BOLT 1 requires a node to wait for its peer's `init`
+before it sends any other message, so the flight holds the responder's `init`
+and nothing else, and the spec now says so (settled 2026-12-21, issue #4). An
+`init` carries feature bits, chain hashes and the peer's own address, which a
+responder sends to anyone that connects knowing its key.
