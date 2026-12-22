@@ -3,6 +3,7 @@ import PqNoiseVCV.Handshake
 import PqNoiseVCV.Assumptions
 import PqNoiseVCV.Schedule
 import PqNoiseVCV.Reduction
+import PqNoiseVCV.KX1
 import PqNoiseVCV.Final
 import PqNoiseVCV.HopA
 import PqNoiseVCV.HopSched

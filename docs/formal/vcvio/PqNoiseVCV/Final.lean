@@ -26,21 +26,20 @@ theorem fresh_pick (M : Mode) : (fresh S >>= M.pick S) =ᵈ fresh S := by
 
 /-- The handler of the ideal schedule, with uniform sampling and a mode. -/
 abbrev idealImpl (M : Mode) : QueryImpl (unifSpec + ksSpec S) (StateT (KV S) ProbComp) :=
-  ksImpl S M ks4
+  ksImpl S M ks3
 
 /-- Query by query, the ideal schedule answers the same in either mode. -/
-theorem idealImpl_query (M : Mode) (q : (unifSpec + ksSpec S).Domain) (s : KV S) :
-    ((idealImpl S M) q).run s =ᵈ ((idealImpl S .real) q).run s := by
+theorem idealImpl_query (M : Mode) (q : (unifSpec + ksSpec S).Domain) (st : KV S) :
+    ((idealImpl S M) q).run st =ᵈ ((idealImpl S .real) q).run st := by
   rcases q with n | q
   · exact EvalDistEq.refl _
   · cases q with
-    | tk1 z => exact EvalDistEq.refl _
-    | tk2 z x2 => exact EvalDistEq.refl _
-    | tk3 z x2 x3 => exact EvalDistEq.refl _
-    | fin z x2 x3 =>
+    | tk3 s z => exact EvalDistEq.refl _
+    | tk4 s z x => exact EvalDistEq.refl _
+    | fin s z x =>
       simp only [idealImpl, ksImpl, QueryImpl.add_apply_inr]
-      change ((do let ks ← (do ks4Prep z x2 x3; liftM (fresh S)); liftM (M.pick S ks)) :
-        StateT (KV S) ProbComp _).run s =ᵈ ((do let ks ← (do ks4Prep z x2 x3; liftM (fresh S)); liftM (Mode.real.pick S ks)) : StateT (KV S) ProbComp _).run s
+      change ((do let ks ← (do ks3Prep s z x; liftM (fresh S)); liftM (M.pick S ks)) :
+        StateT (KV S) ProbComp _).run st =ᵈ ((do let ks ← (do ks3Prep s z x; liftM (fresh S)); liftM (Mode.real.pick S ks)) : StateT (KV S) ProbComp _).run st
       simp only [bind_assoc, StateT.run_bind]
       refine EvalDistEq.bind_right _ fun p => ?_
       have key : ∀ M' : Mode,
@@ -58,7 +57,7 @@ the ideal schedule the real transport keys and a fresh uniform pair give the
 same distribution. -/
 theorem hop_final (D : KSDist S) : ksgIdeal S .real D =ᵈ ksgIdeal S .rand D := by
   have h := OracleComp.evalDistEq_simulateQ_run (idealImpl S .rand) (idealImpl S .real)
-    (fun q s => idealImpl_query S .rand q s) D (KV.init S)
+    (fun q st => idealImpl_query S .rand q st) D (KV.init S)
   simp only [ksgIdeal, ksg, pure_bind, runKS, StateT.run'_eq]
   exact (h.map Prod.fst).symm
 
