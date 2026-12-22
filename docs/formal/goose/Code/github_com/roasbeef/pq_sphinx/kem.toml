@@ -1,0 +1,29 @@
+# The kem package as the root package sees it: its type definitions, so that
+# Params (which holds a kem.Scheme) has a real points-to instance, and its
+# four error variables, because Process reads ErrCiphertext. No function or
+# method gets a body, so a call into the package is a name a proof must take
+# a contract for.
+translate = ["!*", "ErrKeyType", "ErrSeed", "ErrPublicKey", "ErrCiphertext"]
+translate_types = true
+imports = ["!*", "errors"]
+
+# The remaining package variables are not translated. A skipped variable has
+# no Lean name, so no translated code and no proof can read it; what is
+# trusted is the reason given for each group.
+[[skip]]
+names = ["DHKEMSecp256k1", "DHKEMSecp384k1", "DHKEMP521", "Kaiburr1792",
+  "Kaiburr4608", "Kaiburr6144", "MLKEM512", "MLKEM768", "MLKEM1024"]
+reason = "a pointer to a composite literal of constants and of cbd2, cbd3 or a kaiburrNoise struct value: allocates; cannot panic; no effect beyond the variable"
+
+[[skip]]
+names = ["Secp256k1MLKEM768", "Secp384k1MLKEM768", "Secp384k1MLKEM1024",
+  "P521MLKEM768", "P521MLKEM1024"]
+reason = "NewHybrid of two scheme variables, which only allocates a struct holding them: cannot panic; no effect beyond the variable"
+
+[[skip]]
+names = ["zetas", "gammas"]
+reason = "a function literal with bounded loops over local arrays and constant indices below 128: terminates; cannot panic; no effect beyond the two variables"
+
+[[skip]]
+names = ["cbd2", "cbd3"]
+reason = "a struct literal of a constant and a function literal that is not called: cannot panic; no effect beyond the variable"

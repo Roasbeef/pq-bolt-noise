@@ -1,7 +1,7 @@
 # Gates for this repository. AGENTS.md says when to run which.
 
 .PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif \
-	proverif-shared-key lean lean-vectors easycrypt
+	proverif-shared-key lean lean-vectors easycrypt goose
 
 # The full gate. Run before calling any change done.
 check: fmt-check vet race doc-check
@@ -52,6 +52,15 @@ lean:
 	@go run ./docs/formal/lean/gen 2>/dev/null | diff -q - docs/formal/lean/PqNoiseVectors/Data.lean >/dev/null \
 		|| (echo "docs/formal/lean/PqNoiseVectors/Data.lean is stale: run make lean-vectors" && exit 1)
 	cd docs/formal/lean && lake build
+
+# Check the Goose translation of the Go package and the Perennial proofs
+# about it against a Perennial checkout at the pinned revision, given as
+# PERENNIAL=<path>. Needs Go and elan; not part of check. Takes about half a
+# minute once Perennial is built. docs/formal/goose/README.md says what is
+# proven and what is trusted.
+goose:
+	@test -n "$(PERENNIAL)" || (echo "usage: make goose PERENNIAL=<perennial checkout>" && exit 1)
+	@bash docs/formal/goose/check.sh $(PERENNIAL)
 
 # Rewrite the Lean data file from testdata/vectors.json.
 lean-vectors:

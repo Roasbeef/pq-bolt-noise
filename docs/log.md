@@ -202,3 +202,18 @@ passed with the check removed; the tests now use empty inputs and a key from
 a twin instance, and a mutation run killed all seven removals. The draft
 hybrid joined the bit flip schemes. `hybrid` coverage is 93.9%.
 
+
+## [2026-12-21] change | Goose workspace with first body proofs
+
+Added `docs/formal/goose`, a Goose translation of the package checked
+against a pinned Perennial (`4b18a8f4bb14e57a2eec31007f881afa45711f2e`,
+Lean 4.34.1), following libp521's `lean-goose` layout. `check.sh`, run by
+`make goose PERENNIAL=...` and not part of `make check`, regenerates the
+translation and compares it byte for byte, compiles the needed Lean model
+files under Perennial's Lean, compiles the proofs, and runs an axiom audit.
+Proved: `nonceBytes` (tied to `Harness.nonce`), `advance` (tied to
+`Cipher.advance`, with `rotateKey` taken as a specified callee),
+`checkAct`, `expect` and `finish`. Trusted: the four interface-only
+packages, `RotateKeySpec`, `noiseReady` and the package initializer. The
+`kem` config is pq-sphinx's, copied unchanged. One run took 30.395 s of wall
+time with Perennial already built.
