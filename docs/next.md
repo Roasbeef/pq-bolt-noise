@@ -111,29 +111,22 @@ the key in a TLV, so this repository needs no mechanism of its own for
 that. The one case left is a node that was never announced and is reached
 by URI, which is the node URI format item below.
 
+## Rulings of 2026-12-21
+
+[ADR-004](adr/004-mandatory-hybrid-separate-keys.md): the mandatory suite is
+`ML-KEM-768+P521packed`, and a node's static transport key is a separate key
+pair from its pq-sphinx onion key. The joint ProVerif model in
+`docs/formal/proverif/shared-key/` therefore analyses a configuration this
+protocol does not use, and the computational joint statement is not a gap.
+How the two keys are announced is pq-lightning-gossip's `kem_keys` TLV.
+
 ## What is open
 
-- **One static KEM key or two** ([#1](https://github.com/Roasbeef/pq-bolt-noise/issues/1)).
-  Whether the transport static key is also the pq-sphinx onion key. The
-  choice is the owner's. The joint symbolic model in
-  `docs/formal/proverif/shared-key/` now gives this much. With one key used
-  by both protocols, ProVerif finds no attack: every handshake and onion
-  result is the one each protocol's own model gives. Removing the key
-  separation alone also gives no attack. Removing it and publishing the
-  onion's replay tag breaks responder authentication and the secrecy of the
-  initiator's message, and the same leak with the separation kept is
-  harmless, so the model can see a cross-protocol attack and the separation
-  is what stops this one. That separation comes from the HMAC key (the
-  onion's labels against HKDF's salt), which was read from the code and is
-  not checked by the model. Forward secrecy was checked without the onion's
-  three-hop routes, which did not terminate. The computational claim, joint
-  security under one IND-CCA key with both decapsulation oracles at once, is
-  unproven.
 - **Node URI format.** XK needs the responder's full public key before act
   one: 1,184 bytes for ML-KEM-768. The design draft lists three options.
-- **Mandatory suite and version byte** ([#3](https://github.com/Roasbeef/pq-bolt-noise/issues/3)).
-  The vectors use version 1 as a placeholder. Tied to the same decision in
-  pq-sphinx. Found independently by the Lean and EasyCrypt work: the
+- **Version byte of the mandatory suite** ([#3](https://github.com/Roasbeef/pq-bolt-noise/issues/3)).
+  The suite is `ML-KEM-768+P521packed` (ADR-004); the vectors use version 1
+  as a placeholder. Found independently by the Lean and EasyCrypt work: the
   version byte is compared but never hashed into the transcript (Lean's
   `transcript_version` proves a changed version byte leaves the transcript
   unchanged; row 8 of the EasyCrypt README's departures table). With one
@@ -167,9 +160,6 @@ by URI, which is the node URI format item below.
   obtains the claimed initiator's static key. The spec limits that flight
   to what it would send to anyone claiming the key. Whether `init` alone is
   acceptable there is for the owner.
-- **The mandatory suite.** The draft-format hybrid, ML-KEM alone, or
-  something else; and whether pq-sphinx's curve-first hybrids stay usable
-  over the transport. See [open questions](wiki/open-questions.md).
 - **The P-521 half of a hybrid is not in any proof.** The EasyCrypt result
   holds with the responder's DH key given away; secrecy from P-521 alone
   would need a Diffie-Hellman assumption.
@@ -183,9 +173,8 @@ by URI, which is the node URI format item below.
    changed to accepted or amended.
 2. An independent reading of the spec into a second implementation that
    consumes `testdata/vectors.json`. Exit: it reproduces every field.
-3. Owner ruling on one static key or two, with the joint model's results
-   in hand. Exit: a decision recorded in an ADR. If one key is chosen, the
-   computational joint statement is the gap to close.
+3. Reserve the mandatory suite's version byte and regenerate the vectors
+   on purpose. Exit: the spec's suite table names it and `make check` passes.
 4. A `net.Conn` wrapper in the style of brontide's, if the package is to be
    tried inside lnd.
 5. Extend the Goose proofs from the helpers to the acts: `rotateKey` against

@@ -46,7 +46,10 @@ cross-protocol attack. Removing the key separation alone changes nothing;
 removing it and also publishing the onion's replay tag makes responder
 authentication and the secrecy of the initiator's message false. The
 separation itself was read from the code, not checked by the model, and the
-forward secrecy run leaves out the onion's three-hop routes. See the
+forward secrecy run leaves out the onion's three-hop routes. The protocol
+keeps the two keys separate
+([ADR-004](../../adr/004-mandatory-hybrid-separate-keys.md)), so this
+configuration is not the deployed one. See the
 [joint model's README](../../formal/proverif/shared-key/README.md).
 
 ## Proven in Lean, as functional statements

@@ -16,6 +16,8 @@ history is in [log.md](log.md).
 - [ADR index](adr/README.md): how decision records are numbered and amended.
 - [ADR-001](adr/001-pqxk-four-acts.md): pqXK in four acts over pq-sphinx's KEM interface.
 - [ADR-002](adr/002-noise-draft-x1kmlkem.md): act one's order and the protocol name follow the Noise ML-KEM draft.
+- [ADR-003](adr/003-draft-hybrids-packed-p521.md): hybrids in the draft's format with libp521's packed P-521 points.
+- [ADR-004](adr/004-mandatory-hybrid-separate-keys.md): `ML-KEM-768+P521packed` is mandatory, and the transport key is separate from the onion key.
 
 ## Formal model
 

@@ -56,7 +56,8 @@ repository's own.
 A suite is a version byte and a KEM (`Params`). The protocol name is
 `Noise_X1Kmlkem_<kem name>_ChaChaPoly_SHA256`, with the name as
 `KEM.Name` returns it less its hyphens, so two suites never derive the same keys and a
-peer on a different scheme fails the first tag. No suite is mandatory and no
+peer on a different scheme fails the first tag. The mandatory suite is
+`ML-KEM-768+P521packed` ([ADR-004](../../adr/004-mandatory-hybrid-separate-keys.md)); no
 version byte is reserved; the vectors use version 1 as a placeholder. Whether
 a version other than 0 lets a node that speaks both protocols tell them apart
 is argued in the spec: a BOLT 8 node fails on the first byte of act one. For

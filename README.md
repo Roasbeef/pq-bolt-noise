@@ -212,7 +212,7 @@ Not checked:
 - Denial of service: act one costs the responder one decapsulation before
   anything is authenticated, and no cheaper first act is specified.
 
-The open questions (one static key or two, the node URI format, the version
+The open questions (the node URI format, the mandatory suite's version
 byte, the responder's first flight, and the gaps above) are in
 [the open questions page](docs/wiki/open-questions.md) and are tracked as
 [GitHub issues](https://github.com/Roasbeef/pq-bolt-noise/issues) in this
