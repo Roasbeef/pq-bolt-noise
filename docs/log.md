@@ -202,3 +202,16 @@ passed with the check removed; the tests now use empty inputs and a key from
 a twin instance, and a mutation run killed all seven removals. The draft
 hybrid joined the bit flip schemes. `hybrid` coverage is 93.9%.
 
+## [2026-12-21] change | The Lean model runs the handshake against the vectors
+
+Each vector now records every KEM output of its run: the ephemeral key seed
+and public key, and for the encapsulations of acts one, two and four the key,
+seed, ciphertext and shared secret (88 added lines in `testdata/vectors.json`,
+none removed; acts unchanged). The Lean check replays them through
+`replayKEM` and runs `handshake`, all eight act functions, which gives the
+four Go acts byte for byte and the recorded transport keys and final hash on
+both ends. To build a `Suite` on the executable ChaCha20-Poly1305, `dec_enc`
+moved out of `AEAD` into the hypothesis `AEAD.Correct` of the theorems that
+use it. A swap of `mixKey`'s two outputs, which every theorem and earlier
+check accepted, now fails the build.
+

@@ -9,10 +9,11 @@
 // that cross the 64-byte block boundary of ChaCha20 and the 16-byte block
 // boundary of Poly1305.
 //
-// The KEM is not run on the Lean side, so the shared secrets, and with them
-// the chaining keys and the AEAD tags inside the acts, are not checked
-// there. What the Lean side checks from this data is listed in
-// docs/formal/lean/README.md.
+// The KEM is not run on the Lean side. Instead each vector carries every
+// output the KEM gave in its run (the key seeds and public keys, and each
+// encapsulation's seed, ciphertext and shared secret), and the Lean side
+// replays them, so the act functions of the model run end to end. What the
+// Lean side checks from this data is listed in docs/formal/lean/README.md.
 //
 // It lives apart from the root package so that the root package keeps no
 // knowledge of the formal model.
@@ -52,6 +53,15 @@ type vectorAct struct {
 	HandshakeHash string `json:"handshake_hash"`
 }
 
+// vectorEncap is one encapsulation of the run.
+type vectorEncap struct {
+	// PublicKey, Seed, Ciphertext and SharedSecret are in hex.
+	PublicKey    string `json:"public_key"`
+	Seed         string `json:"seed"`
+	Ciphertext   string `json:"ciphertext"`
+	SharedSecret string `json:"shared_secret"`
+}
+
 // vectorMessage is one transport message.
 type vectorMessage struct {
 	// From is "initiator" or "responder".
@@ -81,8 +91,20 @@ type vector struct {
 	// ProtocolName is the Noise protocol name.
 	ProtocolName string `json:"protocol_name"`
 
-	// ResponderStatic is the responder's static public key, in hex.
-	ResponderStatic string `json:"responder_static"`
+	// InitiatorKeySeed and ResponderKeySeed are the static key seeds, and
+	// InitiatorStatic and ResponderStatic the static public keys, in hex.
+	InitiatorKeySeed string `json:"initiator_key_seed"`
+	ResponderKeySeed string `json:"responder_key_seed"`
+	InitiatorStatic  string `json:"initiator_static"`
+	ResponderStatic  string `json:"responder_static"`
+
+	// InitiatorEphemeralSeed and InitiatorEphemeral are the ephemeral key
+	// seed and public key, in hex.
+	InitiatorEphemeralSeed string `json:"initiator_ephemeral_seed"`
+	InitiatorEphemeral     string `json:"initiator_ephemeral"`
+
+	// Encapsulations are those of acts one, two and four.
+	Encapsulations []vectorEncap `json:"encapsulations"`
 
 	// InitialChainingKey and InitialHandshakeHash are ck and h before act
 	// one, in hex.
@@ -132,7 +154,23 @@ func writeVectors(w io.Writer, vs []vector) error {
 		fmt.Fprintf(w, "    protocolName := %q,\n", v.ProtocolName)
 		fmt.Fprintf(w, "    pkSize := %d, ctSize := %d,\n",
 			s.PublicKeySize(), s.CiphertextSize())
+		fmt.Fprintf(w, "    initKeySeed := %q,\n", v.InitiatorKeySeed)
+		fmt.Fprintf(w, "    respKeySeed := %q,\n", v.ResponderKeySeed)
+		fmt.Fprintf(w, "    initiatorStatic := %q,\n", v.InitiatorStatic)
 		fmt.Fprintf(w, "    responderStatic := %q,\n", v.ResponderStatic)
+		fmt.Fprintf(w, "    ephSeed := %q,\n", v.InitiatorEphemeralSeed)
+		fmt.Fprintf(w, "    ephemeral := %q,\n", v.InitiatorEphemeral)
+		fmt.Fprintln(w, "    encs := [")
+		for j, e := range v.Encapsulations {
+			sep := ","
+			if j == len(v.Encapsulations)-1 {
+				sep = ""
+			}
+			fmt.Fprintf(w, "      { pk := %q,\n        seed := %q,\n"+
+				"        ct := %q,\n        ss := %q }%s\n", e.PublicKey,
+				e.Seed, e.Ciphertext, e.SharedSecret, sep)
+		}
+		fmt.Fprintln(w, "    ],")
 		fmt.Fprintf(w, "    initCk := %q,\n", v.InitialChainingKey)
 		fmt.Fprintf(w, "    initH := %q,\n", v.InitialHandshakeHash)
 		fmt.Fprintln(w, "    acts := [")

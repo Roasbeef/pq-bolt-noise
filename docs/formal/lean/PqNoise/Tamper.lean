@@ -21,7 +21,7 @@ altered byte.
 
 Each event is stated about the specific values the two acts produce, not as
 a universal law, because a universal authenticity law is false of every real
-AEAD (anyone can encrypt under any key) and contradicts `AEAD.dec_enc`. When
+AEAD (anyone can encrypt under any key) and contradicts `AEAD.Correct`. When
 `a` is the honest act, the forgery event is the one an INT-CTXT bound
 covers: a ciphertext accepted under a key and associated data for which the
 honest sender produced a different one, or nothing at all. That bound needs

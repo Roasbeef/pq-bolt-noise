@@ -93,19 +93,19 @@ theorem unbe16_be16 {n : Nat} (h : n < 65536) : unbe16 (be16 n) = some n := by
   omega
 
 /-- **What a cipher writes, the same cipher reads.** -/
-theorem readMsg_writeMsg (A : AEAD) (c : Cipher) (m : Bytes) (hm : m.length < 65536) :
+theorem readMsg_writeMsg (A : AEAD) (hA : A.Correct) (c : Cipher) (m : Bytes) (hm : m.length < 65536) :
     readMsg A.toAeadOps H c (writeMsg A.toAeadOps H c m).1 =
       some (m, (writeMsg A.toAeadOps H c m).2) := by
   have hl : (A.enc c.key c.n [] (be16 m.length)).length = 2 + macSize := by
     rw [A.enc_length]; rfl
   simp only [readMsg, writeMsg, Cipher.encrypt, List.take_left' hl, List.drop_left' hl,
-    A.dec_enc, unbe16_be16 hm, A.enc_length]
+    hA _ _ _ _, unbe16_be16 hm, A.enc_length]
   simp
 
 /-- **Matching ciphers read each other's messages.** With the equalities
 `handshake_agrees` gives for an honest run, each direction's messages are
 read back. -/
-theorem transport_both_ways (S : Suite)
+theorem transport_both_ways (S : Suite) (hA : S.A.Correct)
     {i : State S .initiator .done} {r : State S .responder .done}
     (hsr : i.tr.send = r.tr.recv) (hrs : i.tr.recv = r.tr.send) (m : Bytes)
     (hm : m.length < 65536) :
@@ -114,6 +114,6 @@ theorem transport_both_ways (S : Suite)
       readMsg S.A.toAeadOps S.H i.tr.recv (writeMsg S.A.toAeadOps S.H r.tr.send m).1 =
         some (m, (writeMsg S.A.toAeadOps S.H r.tr.send m).2) := by
   rw [← hsr, hrs]
-  exact ⟨readMsg_writeMsg S.H S.A _ m hm, readMsg_writeMsg S.H S.A _ m hm⟩
+  exact ⟨readMsg_writeMsg S.H S.A hA _ m hm, readMsg_writeMsg S.H S.A hA _ m hm⟩
 
 end PqNoise

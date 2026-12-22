@@ -99,12 +99,18 @@ structure AeadOps where
 /-- The length of a Poly1305 tag. -/
 def macSize : Nat := 16
 
-/-- An AEAD with the two functional laws the handshake's correctness needs. -/
+/-- An AEAD whose ciphertexts are the plaintext's length plus the tag, the
+law the layout of the acts rests on. -/
 structure AEAD extends AeadOps where
   /-- A ciphertext is the plaintext's length plus the tag. -/
   enc_length : ∀ k n ad pt, (enc k n ad pt).length = pt.length + macSize
-  /-- Decryption inverts encryption. -/
-  dec_enc : ∀ k n ad pt, dec k n ad (enc k n ad pt) = some pt
+
+/-- Decryption inverts encryption, the law the handshake's correctness needs.
+It is a hypothesis of the theorems that use it rather than a field of `AEAD`,
+so that the vector check can run the model on the executable
+ChaCha20-Poly1305, about which it is not proved. -/
+def AEAD.Correct (A : AEAD) : Prop :=
+  ∀ k n ad pt, A.dec k n ad (A.enc k n ad pt) = some pt
 
 /-- `x` and `y` are a collision of the hash: different inputs, equal
 outputs. -/

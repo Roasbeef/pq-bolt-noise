@@ -31,7 +31,7 @@ namespace PqNoise
 variable (S : Suite)
 
 /-- Act one is accepted and both ends agree after it. -/
-theorem act1_ok (i0 : State S .initiator .start) (r0 : State S .responder .start)
+theorem act1_ok (hA : S.A.Correct) (i0 : State S .initiator .start) (r0 : State S .responder .start)
     (hs : i0.sym = r0.sym) (hk : i0.rs = r0.s.pk) {eK e1 a : Bytes}
     {i1 : State S .initiator .act1} (hg : genAct1 S i0 eK e1 = some (a, i1))
     (rt : S.K.RoundTrips r0.s.pk r0.s.sk e1) :
@@ -53,11 +53,11 @@ theorem act1_ok (i0 : State S .initiator .start) (r0 : State S .responder .start
         refine ⟨S.K.pkBytes_length _, S.K.encaps_ct _ _ _ _ he, ?_, trivial⟩
         rw [Sym.encrypt_length]; rfl
       refine ⟨⟨_, r0.s, epk⟩, ?_, rfl, rfl, hkg, rfl, rfl⟩
-      simp only [recvAct1, parseAct_build _ _ _ hl, hd, ← hs, Sym.decrypt_encrypt,
+      simp only [recvAct1, parseAct_build _ _ _ hl, hd, ← hs, Sym.decrypt_encrypt S.H S.A hA,
         S.K.parsePk_pkBytes]
 
 /-- Act two is accepted and both ends agree after it. -/
-theorem act2_ok (r1 : State S .responder .act1) (i1 : State S .initiator .act1)
+theorem act2_ok (hA : S.A.Correct) (r1 : State S .responder .act1) (i1 : State S .initiator .act1)
     (hs : r1.sym = i1.sym) {e2 a : Bytes} {r2 : State S .responder .act2}
     (hg : genAct2 S r1 e2 = some (a, r2)) (rt : S.K.RoundTrips r1.re i1.e e2) :
     ∃ i2 : State S .initiator .act2, recvAct2 S i1 a = some i2 ∧ i2.sym = r2.sym ∧
@@ -75,11 +75,11 @@ theorem act2_ok (r1 : State S .responder .act1) (i1 : State S .initiator .act1)
       rw [Sym.encrypt_length]; rfl
     refine ⟨⟨_, i1.s, i1.rs⟩, ?_, rfl, rfl, rfl, rfl⟩
     rw [hs] at hl ⊢
-    simp only [recvAct2, parseAct_build _ _ _ hl, hd, Sym.decrypt_encrypt]
+    simp only [recvAct2, parseAct_build _ _ _ hl, hd, Sym.decrypt_encrypt S.H S.A hA]
 
 /-- Act three is accepted, both ends agree after it, and the responder
 learns the initiator's static key. -/
-theorem act3_ok (i2 : State S .initiator .act2) (r2 : State S .responder .act2)
+theorem act3_ok (hA : S.A.Correct) (i2 : State S .initiator .act2) (r2 : State S .responder .act2)
     (hs : i2.sym = r2.sym) :
     ∃ r3 : State S .responder .act3, recvAct3 S r2 (genAct3 S i2).1 = some r3 ∧
       r3.sym = (genAct3 S i2).2.sym ∧ r3.rs = i2.s.pk ∧
@@ -91,12 +91,12 @@ theorem act3_ok (i2 : State S .initiator .act2) (r2 : State S .responder .act2)
     · rw [Sym.encrypt_length, S.K.pkBytes_length]
     · rw [Sym.encrypt_length]; rfl
   refine ⟨⟨_, i2.s.pk⟩, ?_, rfl, rfl, rfl, rfl⟩
-  simp only [genAct3, recvAct3, parseAct_build _ _ _ hl, ← hs, Sym.decrypt_encrypt,
+  simp only [genAct3, recvAct3, parseAct_build _ _ _ hl, ← hs, Sym.decrypt_encrypt S.H S.A hA,
     S.K.parsePk_pkBytes]
 
 /-- Act four is accepted, and the two ends' transport ciphers and final
 hashes match. -/
-theorem act4_ok (r3 : State S .responder .act3) (i3 : State S .initiator .act3)
+theorem act4_ok (hA : S.A.Correct) (r3 : State S .responder .act3) (i3 : State S .initiator .act3)
     (hs : r3.sym = i3.sym) {e4 a : Bytes} {r4 : State S .responder .done}
     (hg : genAct4 S r3 e4 = some (a, r4)) (rt : S.K.RoundTrips r3.rs i3.s.sk e4) :
     ∃ i4 : State S .initiator .done, recvAct4 S i3 a = some i4 ∧
@@ -116,13 +116,13 @@ theorem act4_ok (r3 : State S .responder .act3) (i3 : State S .initiator .act3)
       · rw [Sym.encrypt_length, S.K.encaps_ct _ _ _ _ he]
       · rw [Sym.encrypt_length]; rfl
     refine ⟨⟨⟨_, _, _⟩, i3.rs⟩, ?_, rfl, rfl, rfl, rfl, rfl⟩
-    simp only [recvAct4, parseAct_build _ _ _ hl, ← hs, Sym.decrypt_encrypt, hd]
+    simp only [recvAct4, parseAct_build _ _ _ hl, ← hs, Sym.decrypt_encrypt S.H S.A hA, hd]
 
 /-- **Correctness, conditional form.** If the three encapsulations of an
 honest run succeed and round trip, the run completes with matching transport
 ciphers, the same final handshake hash on both ends, and the initiator's
 static key at the responder. -/
-theorem handshake_agrees (si sr : KeyPair S.K) (σ : Seeds)
+theorem handshake_agrees (hA : S.A.Correct) (si sr : KeyPair S.K) (σ : Seeds)
     {epk : S.K.PublicKey} {esk : S.K.SecretKey}
     (hE : S.K.keygen σ.eKey = some (epk, esk))
     (h1 : ∃ c, S.K.encaps sr.pk σ.e1 = some c)
@@ -143,7 +143,7 @@ theorem handshake_agrees (si sr : KeyPair S.K) (σ : Seeds)
     exact ⟨_, _, rfl⟩
   obtain ⟨a1, i1, g1⟩ := g1
   obtain ⟨r1, hr1, hs1, -, hk1, hi1s, hi1r⟩ :=
-    act1_ok S (initiator S si sr.pk) (responder S sr) rfl rfl g1 rt1
+    act1_ok S hA (initiator S si sr.pk) (responder S sr) rfl rfl g1 rt1
   have he : i1.e = esk ∧ r1.re = epk := by
     rw [hE] at hk1
     simp only [Option.some.injEq, Prod.mk.injEq] at hk1
@@ -154,15 +154,15 @@ theorem handshake_agrees (si sr : KeyPair S.K) (σ : Seeds)
     exact ⟨_, _, rfl⟩
   obtain ⟨a2, r2, g2⟩ := g2
   obtain ⟨i2, hi2, hs2, -, hi2s, hi2r⟩ :=
-    act2_ok S r1 i1 hs1 g2 (by rw [he.1, he.2]; exact rt2)
+    act2_ok S hA r1 i1 hs1 g2 (by rw [he.1, he.2]; exact rt2)
   -- Act three.
-  obtain ⟨r3, hr3, hs3, hrs3, hi3s, hi3r⟩ := act3_ok S i2 r2 hs2
+  obtain ⟨r3, hr3, hs3, hrs3, hi3s, hi3r⟩ := act3_ok S hA i2 r2 hs2
   -- Act four.
   have g4 : ∃ a4 r4, genAct4 S r3 σ.e4 = some (a4, r4) := by
     simp only [genAct4, hrs3, hi2s, hi1s, initiator, he4]
     exact ⟨_, _, rfl⟩
   obtain ⟨a4, r4, g4⟩ := g4
-  obtain ⟨i4, hi4, hk, hk', hh, hirs, hrc⟩ := act4_ok S r3 (genAct3 S i2).2 hs3 g4
+  obtain ⟨i4, hi4, hk, hk', hh, hirs, hrc⟩ := act4_ok S hA r3 (genAct3 S i2).2 hs3 g4
     (by rw [hrs3, hi3s, hi2s, hi1s]; exact rt4)
   refine ⟨i4, r4, [a1, a2, (genAct3 S i2).1, a4], ?_, hk, hk', hh, ?_, ?_⟩
   · simp [handshake, g1, hr1, g2, hi2, hr3, g4, hi4]
@@ -172,7 +172,7 @@ theorem handshake_agrees (si sr : KeyPair S.K) (σ : Seeds)
 /-- **Correctness for a perfectly correct KEM.** With every key pair derived
 by `keygen`, the run completes and agrees whenever the encapsulations
 succeed; no round trip is assumed. -/
-theorem handshake_agrees_correct (K : CorrectKEM) (A : AEAD) (H : HashOps)
+theorem handshake_agrees_correct (K : CorrectKEM) (A : AEAD) (hA : A.Correct) (H : HashOps)
     (version : UInt8) (name : Bytes)
     (si sr : KeyPair K.toKEM) (σ : Seeds) (ki kr : Bytes)
     (hki : K.keygen ki = some (si.pk, si.sk)) (hkr : K.keygen kr = some (sr.pk, sr.sk))
@@ -185,7 +185,7 @@ theorem handshake_agrees_correct (K : CorrectKEM) (A : AEAD) (H : HashOps)
     ∃ i r acts, handshake S si sr σ = some (i, r, acts) ∧
       i.tr.send = r.tr.recv ∧ i.tr.recv = r.tr.send ∧ i.tr.h = r.tr.h ∧
       r.rsClaimed = si.pk ∧ i.rs = sr.pk :=
-  handshake_agrees ⟨K.toKEM, A, H, version, name⟩ si sr σ hE h1 h2 h4
+  handshake_agrees ⟨K.toKEM, A, H, version, name⟩ hA si sr σ hE h1 h2 h4
     (K.correct _ _ _ hkr _) (K.correct _ _ _ hE _) (K.correct _ _ _ hki _)
 
 end PqNoise
