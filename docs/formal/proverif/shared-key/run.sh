@@ -22,8 +22,9 @@ cd "$(dirname "$0")"
 
 # Each variant is a name, a model, a KEM library, an extra KEM library
 # ("-" for none), a key derivation library and an oracle library. The
-# handshake's own libraries come from the directory above and are the
-# specified ones.
+# handshake's own libraries are the X1Kmlkem ones in x1kmlkem/, copied from
+# the directory above as they were at commit e1c1473, before the handshake
+# became X1X1psk0+mlkem.
 all=(
 	"spec-implicit joint kem-implicit - kdf-sep oracle-none"
 	"spec-explicit joint kem-explicit rej-explicit kdf-sep oracle-none"
@@ -77,9 +78,9 @@ fi
 # The variants are independent, so they run side by side.
 for v in "${variants[@]}"; do
 	set -- $v
-	libs=(-lib ../prims.pvl -lib "../$3.pvl")
+	libs=(-lib x1kmlkem/prims.pvl -lib "x1kmlkem/$3.pvl")
 	[ "$4" != - ] && libs+=(-lib "$4.pvl")
-	libs+=(-lib ../spec.pvl -lib ../proto.pvl -lib "$5.pvl"
+	libs+=(-lib x1kmlkem/spec.pvl -lib x1kmlkem/proto.pvl -lib "$5.pvl"
 		-lib sphinx.pvl -lib "$6.pvl" -lib nodes.pvl)
 	(
 		perl -e 'alarm shift; exec @ARGV' "$limit" \

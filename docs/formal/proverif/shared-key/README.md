@@ -1,14 +1,27 @@
 # One static KEM key for the handshake and the onion
 
 A symbolic (Dolev-Yao) model in which each node has one static KEM key pair
-and uses it both as its static key in this repository's X1Kmlkem handshake
-and as its hop key in pq-sphinx's onion. Both protocols run in parallel with
+and uses it both as its static key in the X1Kmlkem handshake, this
+repository's pattern until 2026-12-21, and as its hop key in pq-sphinx's
+onion. Both protocols run in parallel with
 an unbounded number of sessions of each. It was built to answer whether one
 static KEM key could serve both, as far as a symbolic model can. The owner
 has since ruled for two separate keys
 ([ADR-004](../../../adr/004-mandatory-hybrid-separate-keys.md)), so this
 model analyses a configuration the protocol does not use; it is kept for the
 record and as evidence for anyone weighing key sharing again.
+
+**It models the old pattern.** When the handshake became `X1X1psk0+mlkem`
+([ADR-005](../../../adr/005-connect-by-node-id.md)), this model was not
+ported. Its handshake libraries are copies, in `x1kmlkem/`, of the
+X1Kmlkem libraries as they were at commit e1c1473, so the results below
+are still true of what it models and say nothing about the new pattern.
+Porting it is more than renaming: the `nosep` variants make the onion's
+keys collide with the handshake's first static-key MixKey, which in
+X1Kmlkem has the constant salt SHA-256 of the protocol name. In the new
+pattern the first static-key secret is mixed in act three, under a
+chaining key that depends on the ephemeral exchange, so that collision
+would have to be restated before it means anything.
 
 A result here is a statement about an abstraction in which the KEM, the
 hashes, HKDF, HMAC, the AEAD and the stream cipher are ideal and messages
@@ -29,7 +42,9 @@ CPU) on 2026-12-08 and every variant matched, with ProVerif 2.05 from the
 opam switch `pq-formal`. `make check` does not run it. `run.sh --update`
 rewrites the expected files; they are the claims this page makes, so read
 the diff. `run.sh name ...` runs only the named variants, and `PV_OUT=dir`
-keeps the logs.
+keeps the logs. After the handshake libraries were pinned in `x1kmlkem/`, a
+run on 2026-12-21, beside other proof jobs, took 1,076.74 seconds of wall
+time (3,314.57 seconds of user CPU), and every variant matched.
 
 ## How the real design separates the two key schedules
 

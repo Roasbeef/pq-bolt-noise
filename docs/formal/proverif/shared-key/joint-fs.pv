@@ -16,7 +16,7 @@ query h: bitstring, m: bitstring;
     event(SentR(pk(skB), h, m)) && event(RAccI(pk(skB), pk(skA), h)) &&
         attacker(m) phase 1;
 
-    (* The known limit, expected false, as in ../pqxk.pv: A's message in
+    (* The known limit, expected false, as in the X1Kmlkem model's pqxk.pv: A's message in
        the flight of act four, to a peer that only claimed B's key. *)
     event(SentR(pk(skB), h, m)) && attacker(m) phase 1.
 

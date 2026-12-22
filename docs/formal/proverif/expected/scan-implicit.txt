@@ -1,0 +1,3 @@
+RESULT not attacker(pk(skR[])) is true.
+RESULT event(RAct2(tid(pk(skR[])),h)) ==> event(IAct1(tid(pk(skR[])),h)) is true.
+RESULT not event(RAct2(tid(pk(skR[])),h)) is false.

@@ -1,0 +1,28 @@
+(* Scanning: a responder whose transport id the adversary does not know, as
+   for a node that was never announced and gave its id only to its honest
+   peer. Neither its public key nor its id is published. The honest
+   initiator connects to it any number of times; the adversary controls the
+   network and may send the responder anything. Run it through run.sh, which
+   supplies the libraries. *)
+
+free skR: skey [private].
+free skI: skey [private].
+
+(* The responder's static key never reaches the adversary, although the
+   responder sends it in every act two. *)
+query attacker(pk(skR)).
+
+(* The responder answers only an act one that an initiator holding its id
+   made. A replayed act one still counts, so this is not injective. *)
+query h: bitstring;
+    event(RAct2(tid(pk(skR)), h)) ==> event(IAct1(tid(pk(skR)), h)).
+
+(* Sanity check, expected to come out false: the responder does answer. *)
+query h: bitstring; event(RAct2(tid(pk(skR)), h)).
+
+process
+    out(c, pk(skI));
+    (
+        (! Initiator(skI, tid(pk(skR))))
+        | (! Responder(skR))
+    )

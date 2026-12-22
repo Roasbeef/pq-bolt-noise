@@ -1,0 +1,14 @@
+(* Copied from ../kem-explicit.pvl at commit e1c1473, the X1Kmlkem handshake, with
+   only this comment added, so that the joint model keeps running on the
+   pattern it was built for. *)
+
+(* A KEM with explicit rejection, as in a Diffie-Hellman KEM that rejects
+   an invalid point. Decapsulating anything that is not an encapsulation to
+   this key fails, and the reader stops, as the specification requires. *)
+
+fun pk(skey): bitstring.
+fun encap(bitstring, rand): bitstring.
+fun kemss(bitstring, rand): bitstring.
+
+reduc forall sk: skey, r: rand;
+        decap(sk, encap(pk(sk), r)) = kemss(pk(sk), r).

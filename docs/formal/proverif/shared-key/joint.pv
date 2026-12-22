@@ -9,7 +9,7 @@
    asked in joint-fs.pv, because revealing them here makes ProVerif run
    without end on the onion's three-hop routes.
 
-   The handshake's queries are those of ../pqxk.pv with skR read as skA and
+   The handshake's queries are those of the X1Kmlkem model's pqxk.pv (at commit e1c1473) with skR read as skA and
    skI as skB. The onion's are those of pq-sphinx's sphinx.pv with skH read
    as skA. They form one group, so ProVerif saturates once. *)
 
