@@ -1,0 +1,116 @@
+import PqNoiseVCV.Final
+import PqNoiseVCV.HopSched
+
+/-!
+# The target statement, and what it rests on here
+
+`InitiatorKeySecrecy` restates EasyCrypt's `initiator_key_secrecy`
+(`docs/formal/easycrypt/Secrecy.ec`): under perfect correctness of the
+ML-KEM half, the advantage of any adversary in telling the initiator's
+transport keys from a fresh uniform pair in `kx` is at most the sum of ten
+terms. Two are the IND-CCA advantage of the ML-KEM half against `redB`, and
+eight are key derivation advantages against `redA`, `redB1`, `redC` and
+`redD`, each once per mode. Advantages are `ENNReal.absDiff` of the
+probabilities of output `true`, VCVio's convention, where EasyCrypt uses
+the absolute difference of reals.
+
+Of the game steps EasyCrypt chains together, `hop_sched`, `hopA` and
+`hop_final` are proved in this workspace. The other five are stated below
+as named propositions and are not proved here: `HopKem` (EasyCrypt's
+`hop_kem`, the one that uses correctness) and `HopB` to `HopE` (the lazy
+sampling steps of `Schedule.ec`). `initiator_key_secrecy_of_hops` proves the
+target from those five, so the target holds in this workspace exactly to
+the extent that they do; no theorem here assumes them in any other way.
+-/
+
+namespace PqNoise.VCV
+
+open OracleComp OracleSpec ENNReal
+
+variable (S : Suite)
+
+/-- The probability that a game outputs `true`. -/
+noncomputable def pr (g : ProbComp Bool) : ℝ≥0∞ := Pr{let b ← g}[b = true]
+
+/-- The advantage between two games. -/
+noncomputable def gap (g h : ProbComp Bool) : ℝ≥0∞ := ENNReal.absDiff (pr g) (pr h)
+
+/-- The ML-KEM half is perfectly correct, EasyCrypt's `dec_correct`: an
+honestly made ciphertext decapsulates to its secret under an honestly made
+key. -/
+def PerfectlyCorrect : Prop :=
+  ∀ pk sk s c, (pk, sk) ∈ support S.kg → (s, c) ∈ support (S.enc pk) → S.dec sk c = some s
+
+/-- The five advantage terms of one mode. -/
+noncomputable def modeBound (M : Mode) (A : Adversary S) : ℝ≥0∞ :=
+  gap (indCCA S false (redB S M A)) (indCCA S true (redB S M A)) +
+  gap (ikmReal S (redA S M (dp S A))) (ikmIdeal S (redA S M (dp S A))) +
+  gap (muReal S (redB1 S M (dp S A))) (muIdeal S (redB1 S M (dp S A))) +
+  gap (muReal S (redC S M (dp S A))) (muIdeal S (redC S M (dp S A))) +
+  gap (muReal S (redD S M (dp S A))) (muIdeal S (redD S M (dp S A)))
+
+/-- EasyCrypt's `initiator_key_secrecy`, restated. -/
+def InitiatorKeySecrecy : Prop :=
+  PerfectlyCorrect S → ∀ A : Adversary S,
+    gap (kx S .real A) (kx S .rand A) ≤ modeBound S .real A + modeBound S .rand A
+
+/-- EasyCrypt's `hop_kem`. Not proved here. -/
+def HopKem : Prop :=
+  PerfectlyCorrect S → ∀ (M : Mode) (A : Adversary S),
+    pr (kx S M A) = pr (indCCA S false (redB S M A))
+
+/-- EasyCrypt's `hopB`. Not proved here. -/
+def HopB : Prop := ∀ (M : Mode) (D : KSDist S), pr (ikmIdeal S (redA S M D)) = pr (muReal S (redB1 S M D))
+
+/-- EasyCrypt's `hopC`. Not proved here. -/
+def HopC : Prop := ∀ (M : Mode) (D : KSDist S), pr (muIdeal S (redB1 S M D)) = pr (muReal S (redC S M D))
+
+/-- EasyCrypt's `hopD`. Not proved here. -/
+def HopD : Prop := ∀ (M : Mode) (D : KSDist S), pr (muIdeal S (redC S M D)) = pr (muReal S (redD S M D))
+
+/-- EasyCrypt's `hopE`. Not proved here. -/
+def HopE : Prop := ∀ (M : Mode) (D : KSDist S), pr (muIdeal S (redD S M D)) = pr (ksgIdeal S M D)
+
+/-- The triangle inequality along five steps. -/
+theorem chain5 (x0 x1 x2 x3 x4 x5 : ℝ≥0∞) :
+    ENNReal.absDiff x0 x5 ≤ ENNReal.absDiff x0 x1 + ENNReal.absDiff x1 x2 +
+      ENNReal.absDiff x2 x3 + ENNReal.absDiff x3 x4 + ENNReal.absDiff x4 x5 := by
+  calc ENNReal.absDiff x0 x5
+      ≤ ENNReal.absDiff x0 x4 + ENNReal.absDiff x4 x5 := absDiff_triangle _ _ _
+    _ ≤ (ENNReal.absDiff x0 x3 + ENNReal.absDiff x3 x4) + ENNReal.absDiff x4 x5 := by
+        gcongr; exact absDiff_triangle _ _ _
+    _ ≤ ((ENNReal.absDiff x0 x2 + ENNReal.absDiff x2 x3) + ENNReal.absDiff x3 x4) +
+          ENNReal.absDiff x4 x5 := by
+        gcongr; exact absDiff_triangle _ _ _
+    _ ≤ (((ENNReal.absDiff x0 x1 + ENNReal.absDiff x1 x2) + ENNReal.absDiff x2 x3) +
+          ENNReal.absDiff x3 x4) + ENNReal.absDiff x4 x5 := by
+        gcongr; exact absDiff_triangle _ _ _
+
+/-- One mode: the game is within that mode's five terms of the ideal schedule
+game. -/
+theorem kx_le_ideal (hk : HopKem S) (hB : HopB S) (hC : HopC S) (hD : HopD S) (hE : HopE S)
+    (hc : PerfectlyCorrect S) (M : Mode) (A : Adversary S) :
+    ENNReal.absDiff (pr (kx S M A)) (pr (ksgIdeal S M (dp S A))) ≤ modeBound S M A := by
+  have h1 : pr (indCCA S true (redB S M A)) = pr (ikmReal S (redA S M (dp S A))) := by
+    rw [← hopA]
+    exact (hop_sched S M A).prEvent_eq _
+  rw [hk hc M A, ← hE M (dp S A)]
+  unfold modeBound gap
+  rw [← h1, ← hB, ← hC, ← hD]
+  exact chain5 _ _ _ _ _ _
+
+/-- The target, from the five steps not proved here. `hop_sched`, `hopA` and
+`hop_final` are used as proved theorems. -/
+theorem initiator_key_secrecy_of_hops (hk : HopKem S) (hB : HopB S) (hC : HopC S)
+    (hD : HopD S) (hE : HopE S) : InitiatorKeySecrecy S := by
+  intro hc A
+  have hr := kx_le_ideal S hk hB hC hD hE hc .real A
+  have hd := kx_le_ideal S hk hB hC hD hE hc .rand A
+  rw [show pr (ksgIdeal S .real (dp S A)) = pr (ksgIdeal S .rand (dp S A)) from
+    hop_final_pr S (dp S A)] at hr
+  unfold gap
+  refine (absDiff_triangle _ (pr (ksgIdeal S .rand (dp S A))) _).trans ?_
+  rw [absDiff_comm (pr (ksgIdeal S .rand (dp S A)))]
+  exact add_le_add hr hd
+
+end PqNoise.VCV
