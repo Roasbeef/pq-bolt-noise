@@ -6,6 +6,8 @@
 #     updated and sources;
 #   - every wiki page is linked from some other page that is not
 #     docs/index.md.
+# Lake package trees (.lake directories) hold third-party sources and are
+# skipped.
 set -u
 
 cd "$(dirname "$0")/.."
@@ -34,7 +36,7 @@ while IFS= read -r file; do
 				"$resolved" >>"$links"
 		fi
 	done < <(grep -o '\]([^)]*)' "$file" | sed 's/^](//; s/)$//')
-done < <(find . -name '*.md' -not -path './.git/*' -not -path './docs/raw/*')
+done < <(find . -name '*.md' -not -path './.git/*' -not -path './docs/raw/*' -not -path '*/.lake/*')
 
 if [ -f docs/index.md ]; then
 	root=$(pwd -P)
