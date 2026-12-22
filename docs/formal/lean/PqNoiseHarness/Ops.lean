@@ -1,12 +1,12 @@
 import PqNoiseHarness.ChaChaPoly
-import PqNoise.Prims
+import PqNoise.Symmetric
 
 /-!
 # The real primitives as the model's operations
 
-`sha256Ops` and `chachaOps` instantiate the model's `HashOps` and `AeadOps`
-with the executable SHA-256, HKDF-SHA256 and ChaCha20-Poly1305 of this
-harness, converting between the model's `List UInt8` and `ByteArray`. They
+`sha256Ops`, `sha256Hkdf3` and `chachaOps` instantiate the model's
+`HashOps`, `Hkdf3` and `AeadOps` with the executable SHA-256, HKDF-SHA256 and
+ChaCha20-Poly1305 of this harness, converting between the model's `List UInt8` and `ByteArray`. They
 carry no laws: the vector check runs the model's functions on them and
 compares the results with the Go code's.
 -/
@@ -22,6 +22,15 @@ def sha256Ops : HashOps where
   hkdf salt ikm :=
     let r := hkdf (toBA salt) (toBA ikm)
     (r.1.toList, r.2.toList)
+
+/-- HKDF-SHA256 with empty info and 96 bytes of output, cut in three, as
+`mixKeyAndHash` in `cipher.go` reads it. -/
+def sha256Hkdf3 : Hkdf3 := fun salt ikm =>
+  let prk := Sha256.hmac (toBA salt) (toBA ikm)
+  let t1 := Sha256.hmac prk ⟨#[1]⟩
+  let t2 := Sha256.hmac prk (t1 ++ ⟨#[2]⟩)
+  let t3 := Sha256.hmac prk (t2 ++ ⟨#[3]⟩)
+  (t1.toList, t2.toList, t3.toList)
 
 /-- ChaCha20-Poly1305 with BOLT 8's nonce encoding. -/
 def chachaOps : AeadOps where

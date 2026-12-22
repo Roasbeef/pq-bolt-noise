@@ -5,8 +5,9 @@ import PqNoise.Cipher
 
 `Sym` is `symmetricState` of `cipher.go`: the chaining key, the handshake
 hash, and the cipher keyed by the latest temporary key. Its operations are
-Noise's `MixHash`, `MixKey`, `EncryptAndHash`, `DecryptAndHash` and `Split`,
-in the order and with the argument conventions of the Go code.
+Noise's `MixHash`, `MixKey`, `MixKeyAndHash`, `EncryptAndHash`,
+`DecryptAndHash` and `Split`, in the order and with the argument conventions
+of the Go code.
 
 `chain` is the handshake hash as a function of the byte strings absorbed:
 `chain h [x₁, …, xₙ] = H(…H(H(h ‖ x₁) ‖ x₂)… ‖ xₙ)`. `chain_eq` is the
@@ -47,6 +48,17 @@ def Sym.mixHash (s : Sym) (data : Bytes) : Sym :=
 of the cipher is left as it is, as in the Go code. -/
 def Sym.mixKey (s : Sym) (input : Bytes) : Sym :=
   { s with ck := (H.hkdf s.ck input).1, c := { s.c with key := (H.hkdf s.ck input).2, n := 0 } }
+
+/-- `HKDF(salt, ikm)` with empty info and three 32-byte outputs, the form
+Noise's `MixKeyAndHash` uses. Like `HashOps`, it carries no laws. -/
+abbrev Hkdf3 := Bytes → Bytes → Bytes × Bytes × Bytes
+
+/-- `mixKeyAndHash`: `ck, temp_h, temp_k = HKDF(ck, input)`, then `h` absorbs
+`temp_h` and the key becomes `temp_k` with the counter restarted. This is how
+the pre-shared key enters, as in the Go code. -/
+def Sym.mixKeyAndHash (hkdf3 : Hkdf3) (s : Sym) (input : Bytes) : Sym :=
+  { ck := (hkdf3 s.ck input).1, h := H.hash (s.h ++ (hkdf3 s.ck input).2.1),
+    c := { s.c with key := (hkdf3 s.ck input).2.2, n := 0 } }
 
 /-- `encryptAndHash`: encrypt with `h` as associated data, then absorb the
 ciphertext. -/

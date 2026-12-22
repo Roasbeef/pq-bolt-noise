@@ -117,27 +117,30 @@ def hybridCorrect (A B : CorrectKEM) (comb : Bytes → Bytes → Bytes → Bytes
       · contradiction
 
 /-- **Correctness for a hybrid, conditional form.** The hypotheses are the
-round trips of each half of each of the three encapsulations. -/
+round trips of each half of each of the three encapsulations: act two's to
+the ephemeral key, act three's to the responder's static key, and act four's
+to the initiator's static key. -/
 theorem handshake_agrees_hybrid (KA KB : KEM) (comb : Bytes → Bytes → Bytes → Bytes)
-    (A : AEAD) (hA : A.Correct) (H : HashOps) (version : UInt8) (name : Bytes)
+    (A : AEAD) (hA : A.Correct) (H : HashOps) (hkdf3 : Hkdf3) (version : UInt8) (name : Bytes)
     (si sr : KeyPair (hybrid KA KB comb)) (σ : Seeds)
     {epk : (hybrid KA KB comb).PublicKey} {esk : (hybrid KA KB comb).SecretKey}
+    (hn : σ.nonce.length = pskNonceSize)
     (hE : (hybrid KA KB comb).keygen σ.eKey = some (epk, esk))
-    (h1 : ∃ c, (hybrid KA KB comb).encaps sr.pk σ.e1 = some c)
     (h2 : ∃ c, (hybrid KA KB comb).encaps epk σ.e2 = some c)
+    (h3 : ∃ c, (hybrid KA KB comb).encaps sr.pk σ.e3 = some c)
     (h4 : ∃ c, (hybrid KA KB comb).encaps si.pk σ.e4 = some c)
-    (rt1a : KA.RoundTrips sr.pk.1 sr.sk.1 (σ.e1.take KA.encSeedSize))
-    (rt1b : KB.RoundTrips sr.pk.2 sr.sk.2 (σ.e1.drop KA.encSeedSize))
     (rt2a : KA.RoundTrips epk.1 esk.1 (σ.e2.take KA.encSeedSize))
     (rt2b : KB.RoundTrips epk.2 esk.2 (σ.e2.drop KA.encSeedSize))
+    (rt3a : KA.RoundTrips sr.pk.1 sr.sk.1 (σ.e3.take KA.encSeedSize))
+    (rt3b : KB.RoundTrips sr.pk.2 sr.sk.2 (σ.e3.drop KA.encSeedSize))
     (rt4a : KA.RoundTrips si.pk.1 si.sk.1 (σ.e4.take KA.encSeedSize))
     (rt4b : KB.RoundTrips si.pk.2 si.sk.2 (σ.e4.drop KA.encSeedSize)) :
-    let S : Suite := ⟨hybrid KA KB comb, A, H, version, name⟩
+    let S : Suite := ⟨hybrid KA KB comb, A, H, hkdf3, version, name⟩
     ∃ i r acts, handshake S si sr σ = some (i, r, acts) ∧
       i.tr.send = r.tr.recv ∧ i.tr.recv = r.tr.send ∧ i.tr.h = r.tr.h ∧
       r.rsClaimed = si.pk ∧ i.rs = sr.pk :=
-  handshake_agrees ⟨hybrid KA KB comb, A, H, version, name⟩ hA si sr σ hE h1 h2 h4
-    (hybrid_roundTrips comb rt1a rt1b) (hybrid_roundTrips comb rt2a rt2b)
+  handshake_agrees ⟨hybrid KA KB comb, A, H, hkdf3, version, name⟩ hA si sr σ hn hE h2 h3 h4
+    (hybrid_roundTrips comb rt2a rt2b) (hybrid_roundTrips comb rt3a rt3b)
     (hybrid_roundTrips comb rt4a rt4b)
 
 end PqNoise
