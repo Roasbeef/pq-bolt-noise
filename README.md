@@ -27,8 +27,19 @@ the initiator's static key until act three delivers it. So there's a fourth
 act:
 
 ```text
-X1Kmlkem:   -> e, skem    <- ekem    -> s    <- skem
+X1Kmlkem:
+  <- s
+  ...
+  -> e, skem
+  <- ekem
+  -> s
+  <- skem
+```
 
+The `<- s` above the dots is the responder's static key, which the initiator
+knows before it connects, as in BOLT 8. On the wire the acts are:
+
+```text
 act 1  ->  version | ephemeral pk | ct to responder's static key | tag
 act 2  <-  version | ct to initiator's ephemeral key | tag
 act 3  ->  version | encrypted static pk of initiator | tag
@@ -38,9 +49,10 @@ act 4  <-  version | encrypted ct to initiator's static key | tag
 The responder can send act four and its own `init` in one flight, so the
 extra act costs no round trip before the responder's first message and half
 a round trip before the initiator's. The initiator is authenticated by its
-first transport message, its `init`. Until then the responder's first flight
-is not forward secret against someone who impersonated the initiator and
-later learns its static key, so the spec limits what may go in it.
+first transport message, its `init`. Until then the responder's flight is not
+forward secret against someone who impersonated the initiator and later
+learns its static key. Only `init` is ever in it, since BOLT 1 has a node
+wait for its peer's `init` before it sends anything else.
 
 Everything symmetric is BOLT 8's, byte for byte.
 
@@ -125,11 +137,12 @@ had no constant-time audit, and secrets aren't zeroized.
 
 ## Open questions
 
-- **Node URI format.** XK needs the responder's whole public key up front:
-  1,250 bytes for the mandatory suite, where a URI carries 33 today. Gossip
-  covers announced nodes; unannounced ones have no answer yet.
-- **The responder's first flight.** Is it fine to send `init` before the
-  initiator is authenticated?
+- **Node URI format.** XK needs the responder's whole public key before act
+  one: 1,250 bytes for the mandatory suite, where a URI carries 33 today. The
+  likely answer is a short form: a hash that commits to the node's keys, which
+  each implementation looks up in a local address book, filled mostly from
+  gossip, and checks before act one. That leaves the first connection to an
+  unannounced node that isn't in the book.
 - **Negotiation.** The version byte is unassigned, and how a node that speaks
   both BOLT 8 and this picks between them isn't specified.
 - **Denial of service.** Act one costs the responder a decapsulation before

@@ -295,3 +295,17 @@ recommendations (#13), which ADR-004 and the design draft's header now
 answer, and gains the EasyCrypt gap and issues #23 and #24. Repeated text is
 cut across the wiki and the formal READMEs. No code, vectors or models
 change. `make check` passes; no formal gate was rerun.
+
+## [2026-12-21] change | The first flight is settled, and a direction for node URIs
+
+The spec now says that before the initiator is authenticated a responder may
+send its `init` and nothing else, where it said nothing it would not send to
+any peer claiming the key. BOLT 1's `init` requirements, read today, already
+make a node wait for its peer's `init` before it sends any other message, so
+the question of what may ride with act four (#4) leaves the open list. The
+node URI entry (#2) records the owner's direction: a hash as a short form,
+looked up in a local address book and checked before act one, since act one
+cannot encapsulate to a hash. The first connection to an unannounced node
+stays open. The README writes the handshake
+pattern on separate lines, as the spec does. No code, vectors or models
+change.
