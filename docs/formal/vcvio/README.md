@@ -1,5 +1,10 @@
 # The EasyCrypt games in VCVio
 
+**Of draft 0's `X1Kmlkem`.** The handshake moved to `X1X1psk0+mlkem` on
+2026-12-21 ([ADR-005](../../adr/005-connect-by-node-id.md)). This workspace
+and the EasyCrypt proof it restates have not been ported yet, so everything
+below is about the old pattern and says nothing about the current one.
+
 This workspace restates the games of the [EasyCrypt
 proof](../easycrypt/README.md) in Lean 4 with
 [VCVio](https://github.com/Verified-zkEVM/VCVio/tree/a67dc14a18c8fb0327b8d23d7207652d5f318c29),

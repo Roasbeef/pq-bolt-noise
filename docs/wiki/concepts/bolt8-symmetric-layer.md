@@ -16,8 +16,11 @@ length-prefixed transport framing, and key rotation when a nonce reaches
 
 The code is split along that line. `cipher.go` holds the cipher state and the
 Noise symmetric state (`MixKey`, `MixHash`, `EncryptAndHash`, `Split`) and
-never mentions a KEM. `transport.go` holds the framing. `machine.go` holds
-the X1Kmlkem steps. See the [code map](../implementation/code-map.md).
+never mentions a KEM. It also holds Noise's `MixKeyAndHash`, which BOLT 8
+does not have: act one of the [X1X1psk0+mlkem pattern](pqxk-pattern.md)
+absorbs the pre-shared key with it, taking a third 32-byte output from the
+same HKDF-SHA256. Nothing BOLT 8 already had changed. `transport.go` holds
+the framing. `machine.go` holds the steps of the pattern. See the [code map](../implementation/code-map.md).
 
 How it is known to be BOLT 8's: `TestBolt8TransportVectors` starts from BOLT
 8's final chaining key and initiator send key and checks that 1,002 messages
@@ -29,4 +32,4 @@ own key schedule is not tested against BOLT 8, since the acts differ; it is
 covered by this repository's vectors, which are self-generated.
 
 The protocol name is the one place the layer meets the KEM:
-`Noise_X1Kmlkem_<kem>_ChaChaPoly_SHA256`. See [KEM requirements](kem-requirements.md).
+`Noise_X1X1psk0+mlkem_<kem>_ChaChaPoly_SHA256`. See [KEM requirements](kem-requirements.md).

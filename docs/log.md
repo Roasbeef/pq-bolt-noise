@@ -318,3 +318,88 @@ the received key before act three, what each choice of hash costs, and that a
 watcher who knows an id can recognize it in act one. The act sizes in it are
 arithmetic. The draft was read again at `10c739fd` for the pattern and its PSK
 rule. Nothing is implemented: the spec, code, vectors and models are unchanged.
+
+## [2026-12-21] change | The wiki moves to X1X1psk0+mlkem
+
+The spec, code, vectors and ProVerif model moved to `X1X1psk0+mlkem` with
+the transport id as the pre-shared key (ADR-005, now accepted and
+implemented). This entry brings the wiki and the index up to them and
+ingests `docs/raw/2026-12-21-noise-mlkem-draft-psk.md`, which gets its own
+source page. The size table on the act sizes page is from `make sizes`
+today: 7,360 bytes in total for the mandatory suite, where `X1Kmlkem` took
+6,062. Coverage, 99.5% of the handshake package's statements, and the two
+uncovered statements are from `go test -cover` today. `make fuzz` ran 30
+seconds per target on the current code, no failure. Removing the check of
+act two's key against the transport id, in a copy of the tree, makes
+`TestImpostorOwnKey` fail. ProVerif was not run; its results are copied
+from its README, whose total wall time is still a placeholder. The Lean,
+EasyCrypt, Goose and VCVio workspaces are being ported by others, so the
+wiki says only that and points to their READMEs; the shared-key model stays
+on `X1Kmlkem` on purpose.
+
+Pages touched:
+
+- `docs/wiki/sources/noise-mlkem-draft-psk.md`, new: the second reading of
+  the draft, the psk modifier and its nonce, the four new vectors.
+- `docs/wiki/sources/noise-mlkem-draft.md`: the current pattern, draft 0's,
+  and both pointers.
+- `docs/wiki/concepts/pqxk-pattern.md`: retitled "The X1X1psk0+mlkem
+  pattern", with what the pre-shared key does and a paragraph on `X1Kmlkem`
+  and why it was left. The file name is kept.
+- `docs/wiki/concepts/four-acts-and-initiator-authentication.md`: the new
+  act contents, act one's cost, the responder authenticated after act four.
+- `docs/wiki/concepts/act-sizes.md`: the new formulas and table.
+- `docs/wiki/concepts/node-keys-and-discovery.md`: retitled "Node keys and
+  how a node is reached"; the transport id in a URI and its link to the
+  node id.
+- `docs/wiki/concepts/security-properties.md`: the new ProVerif results; the
+  other workspaces as being ported.
+- `docs/wiki/concepts/kem-requirements.md`: the protocol name, the hybrid
+  argument from the spec, the failure-handling argument moved to act two.
+- `docs/wiki/concepts/bolt8-symmetric-layer.md`: `MixKeyAndHash` and the
+  protocol name.
+- `docs/wiki/implementation/proverif-model.md`: the rewritten model, its
+  fourteen variants and the six broken ones.
+- `docs/wiki/implementation/testing.md`: the renamed and new tests, the new
+  draft vectors, coverage and fuzzing today.
+- `docs/wiki/implementation/code-map.md`: `id.go`, the two constructors,
+  `ErrTransportID`.
+- `docs/wiki/open-questions.md`: connecting by node id closed with the
+  ruling; transport key rotation and recognizing a node from act one added;
+  denial of service and the formal workspaces updated.
+- `docs/wiki/overview.md`, `docs/wiki/sources/pq-noise-paper.md`,
+  `docs/wiki/sources/bolt8-transport.md`,
+  `docs/wiki/sources/delving-3338-base-layer.md`: the pattern named and
+  described as it now is.
+- `docs/index.md`: the spec, ADR-001, ADR-002, ADR-005 and formal entries,
+  the retitled pages, the new source page and raw pointer.
+
+Found and not fixed here, since they are outside the wiki: `docs/next.md`
+still describes `X1Kmlkem` as the handshake; the README gives coverage as
+99.7%, where `go test -cover` gives 99.5% today; the ProVerif README's wall
+time reads `WALLTIME`; and the first draft pointer says two vectors were
+copied, where the second says four were replaced.
+
+## [2026-12-21] change | X1X1psk0+mlkem implemented, with the transport-key hash
+
+The owner chose the hash of the transport key as the node URI's id, over
+the hash of the identity keys, and ADR-005 now records the ruling and is
+implemented. The Go acts, `id.go`, `mixKeyAndHash`, the tests and
+`testdata/vectors.json` (regenerated on purpose with `make vectors`) are of
+`X1X1psk0+mlkem`. `testdata/noise-mlkem-draft.json` now holds four of the
+draft's `X1X1psk0+mlkem` vectors in place of the `X1Kmlkem` ones, filed as
+`docs/raw/2026-12-21-noise-mlkem-draft-psk.md`. The spec is draft 1, with a
+transport id section, new act sizes from `make sizes` (7,360 bytes for the
+mandatory suite), and the passive-watcher weakness under security
+considerations. ADR-001, ADR-002 and the ADR index gained addenda; the
+README and the design draft's header follow.
+
+The ProVerif model was rewritten: fourteen variants, all matching (439.5
+seconds of wall time with other jobs running). Three broken variants that
+did not finish in ten minutes were dropped, and the README says which. The
+shared-key model now runs on copies of the X1Kmlkem libraries in
+`shared-key/x1kmlkem/`, and its ten variants still match. The Lean model and
+the Goose workspace were ported (`make lean` and `make goose` pass); Goose
+needed `newMachine` to copy the id through a local and a declarations-only
+`encoding/hex`. The EasyCrypt proof and the VCVio workspace are not ported
+yet; the README, the spec and the VCVio README say so.

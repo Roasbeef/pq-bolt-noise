@@ -1,11 +1,11 @@
 ---
-title: Node keys and how a peer's key is learned
+title: Node keys and how a node is reached
 type: concept
 updated: 2026-12-21
-sources: [docs/adr/004-mandatory-hybrid-separate-keys.md, docs/design.md, docs/next.md, docs/spec/pq-transport.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/shared-key/README.md]
+sources: [docs/adr/005-connect-by-node-id.md, docs/adr/004-mandatory-hybrid-separate-keys.md, docs/spec/pq-transport.md, docs/design.md, docs/adr/001-pqxk-four-acts.md, docs/formal/proverif/README.md, docs/formal/proverif/shared-key/README.md, id.go, machine.go]
 ---
 
-# Node keys and how a peer's key is learned
+# Node keys and how a node is reached
 
 Today one secp256k1 key is a node's identity, its transport static key, its
 onion key and its gossip signing key. A KEM key cannot sign and a signature
@@ -15,45 +15,72 @@ onion. The signature key certifies the KEM keys by signing a
 `node_announcement` that carries them. The signature analysis is in
 pq-lightning-gossip, and is not summarized here.
 
-## Learning the responder's static key
+## Reaching a node: the transport id
 
-XK needs the responder's full public key before act one: 1,250 bytes for
-the mandatory suite, against 33 today. The owner ruled on 2026-12-07 that a node
-learns a peer's static KEM key from gossip, bootstrapped by the existing
-network, and that today's `node_announcement` can carry the key in a TLV, so
-this repository needs no mechanism of its own for that case.
+A node is reached as
 
-The case left open is a node that was never announced and is reached by URI.
-The design draft lists three options. The URI carries the whole key; a
-binary QR code holds 2,953 bytes, so the mandatory suite's key fits and
-Kaiburr-1792 at 2,720 bytes barely does. Or the URI carries a hash of the
-key and the key is fetched in the clear first. Or the URI carries a hash and
-the handshake is pqXX, where the responder sends its key. The last two give
-up a property BOLT 8 has, that a responder never reveals its identity to a
-peer that does not already know it. The draft recommends the full key, and
-ADR-001 keeps XK only and leaves the URI to the handoff.
+```text
+<transport id in hex>@host:port
+```
 
-The owner has since chosen the third option, with a change that keeps the
-property ([ADR-005](../../adr/005-connect-by-node-id.md), 2026-12-21, not
-implemented). A URI is `node_id@host:port`. The handshake becomes the Noise
-draft's `X1X1mlkem`, in which the responder sends its static key in act two,
-with `psk0` set to the node id. A peer that does not know the id fails the tag
-of act one and gets no answer.
+where the transport id is the BIP 340 tagged hash of the node's static
+transport public key as encoded on the wire, with the tag
+`lightning/transport_id`: `SHA256(tag || tag || s.pub)` with
+`tag = SHA256("lightning/transport_id")`. It is 32 bytes, against the 33 of
+BOLT 8's public key, and it is all an initiator needs, for announced and
+unannounced nodes alike ([ADR-005](../../adr/005-connect-by-node-id.md),
+accepted and implemented 2026-12-21). In the code it is `TransportID`, made
+by `NewTransportID` in `id.go`, and `NewInitiator` takes it in place of a
+static key. `TestTransportID` pins it to the tagged hash computed without the
+package's code.
 
-The id is a public value, so the pre-shared key authenticates nobody. The
-initiator has to check the key it receives against the id before act three,
-which carries its own static key. How depends on what the id hashes, which is
-open:
+The id is the pre-shared key of act one of the [X1X1psk0+mlkem
+pattern](pqxk-pattern.md), and the responder sends its static key in act
+two. A peer that does not know the id fails act one and gets no answer, so
+BOLT 8's property that a responder never reveals its key to a peer that
+does not already know it is kept. The id is not a secret: for a node with a
+`node_announcement`, anyone can compute it from the transport key the
+announcement carries, and it authenticates nobody. The initiator checks that
+the key of act two hashes to the id before it sends act three, and the
+responder is authenticated only after act four; see [initiator
+authentication](four-acts-and-initiator-authentication.md). The ProVerif
+model's `scan.pv` checks, symbolically, that the key of a responder whose id
+the attacker does not know never reaches the attacker (see the [ProVerif
+model](../implementation/proverif-model.md)).
 
-| The id is the hash of | The initiator checks | A new transport key |
-|---|---|---|
-| The transport key | That the received key hashes to the id | Changes the id |
-| The identity keys, as in gossip | That the identity record hashes to the id, and that its keys signed the received key | Keeps the id |
+Draft 0's `X1Kmlkem` encapsulated to the responder's static key in act one,
+so the initiator needed the whole key first: 1,250 bytes for the mandatory
+suite. The owner had ruled on 2026-12-07 that an announced node's key comes
+from gossip, which still holds for learning the key, but a node that was
+never announced could be reached only with its key passed out of band. The
+design draft's options for that case (the whole key in the URI, a hash and
+a fetch in the clear, or a hash and pqXX) are superseded by ADR-005, which
+takes the third with a pre-shared key that keeps BOLT 8's property.
 
-Act four's tag then shows that the peer holds the private key. Only the KEM
-key makes any of this necessary: the identity record is 119 bytes (computed in
-pq-lightning-gossip) and would fit in a URI, but act one of `X1Kmlkem`
-encapsulates to the transport key, which would not.
+## The transport id and the node id
+
+The transport id is not gossip's node id. The owner chose the hash of the
+transport key over the hash of the identity keys on 2026-12-21; ADR-005
+gives the reasons. The check in act two is one hash of the received key and
+no signature scheme takes part in the handshake, so its authentication rests
+on the KEM alone. The identity-key id would have kept the id across
+transport key changes and named the node everywhere, at the cost of an
+identity record and a signature in act two (ADR-005 gives 253, 1,042 or
+6,030 extra bytes, from pq-lightning-gossip's figures), of the handshake's
+authentication depending on that signature, and of a rule for when a signed
+transport key expires.
+
+How a peer's static key maps to its node id is outside the handshake. A
+`node_announcement` lists the node's transport key, so once a side has been
+authenticated its peer can go from that key to the node id. ADR-005 notes
+that an identity-key URI form could later resolve to a transport id through
+gossip without a change to the handshake.
+
+Two consequences are open. A transport id names one static key, so a node
+that replaces its transport key has a new id, and URIs with the old one stop
+working; how long a transport key lives and how peers learn the new id is
+not specified. And a watcher who knows an id can test a recorded act one
+against it. Both are on the [open questions](../open-questions.md) page.
 
 ## One static KEM key or two
 
@@ -64,5 +91,6 @@ announced as two entries of pq-lightning-gossip's `kem_keys` TLV. That costs
 a second public key per announcement and removes the need for any
 cross-protocol argument. A [joint ProVerif
 model](../../formal/proverif/shared-key/README.md) of one shared key found
-no cross-protocol attack symbolically; it stays as an analysis of a
+no cross-protocol attack symbolically. It models draft 0's `X1Kmlkem` and
+stays on that pattern on purpose (its README says why), as an analysis of a
 configuration this protocol does not use.

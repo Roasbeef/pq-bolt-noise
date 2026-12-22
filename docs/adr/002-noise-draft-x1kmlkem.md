@@ -85,3 +85,9 @@ libp521's packed P-521 points.
 The owner has since chosen `X1X1mlkem`, with `psk0`, as the pattern to move to
 ([ADR-005](005-connect-by-node-id.md)). Until that is implemented, this record
 describes the handshake.
+
+## Third addendum, 2026-12-21
+
+ADR-005 is implemented, so this record no longer describes the handshake.
+What still holds from it is following the draft's names, token rules and
+vectors; the pattern is now the draft's `X1X1psk0+mlkem`.
