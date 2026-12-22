@@ -303,11 +303,18 @@ send its `init` and nothing else, where it said nothing it would not send to
 any peer claiming the key. BOLT 1's `init` requirements, read today, already
 make a node wait for its peer's `init` before it sends any other message, so
 the question of what may ride with act four (#4) leaves the open list. The
-node URI entry (#2) records the owner's direction: a URI is
-`node_id@host:port`, with gossip's node id, the tagged hash of the node's two
-signing keys. A local address book maps it to the keys, and the initiator
-checks them against the hash before act one. The first connection to an
-unannounced node stays open, and so does how a responder learns an unannounced
-initiator's node id. The README writes the handshake
+node URI entry (#2) first recorded a local address book as the way from a
+hash to a node's keys; the entry below replaces it. The README writes the
+handshake
 pattern on separate lines, as the spec does. No code, vectors or models
 change.
+
+## [2026-12-21] change | ADR-005, connecting with only the node id
+
+The owner chose to move to the Noise draft's `X1X1mlkem` with `psk0`, where the
+pre-shared key is the node id. A URI is then `node_id@host:port` for any node.
+ADR-005 records why the id authenticates nobody, why the initiator has to check
+the received key before act three, what each choice of hash costs, and that a
+watcher who knows an id can recognize it in act one. The act sizes in it are
+arithmetic. The draft was read again at `10c739fd` for the pattern and its PSK
+rule. Nothing is implemented: the spec, code, vectors and models are unchanged.

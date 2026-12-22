@@ -137,11 +137,12 @@ had no constant-time audit, and secrets aren't zeroized.
 
 ## Open questions
 
-- **First contact by URI.** A node URI becomes `node_id@host:port`, where the
-  node id is gossip's 32-byte tagged hash of the node's two signing keys. The
-  initiator looks up the full keys in a local address book, filled from gossip
-  or by hand, and checks them against the hash before act one. What's open is
-  the first connection to an unannounced node that isn't in the book.
+- **Connecting by node id.** The initiator needs the responder's 1,250-byte key
+  before act one, and a URI can't carry that. The plan is to move to the
+  draft's `X1X1mlkem` with `psk0`, so `node_id@host:port` is enough: the
+  responder sends its key, but only to a peer that knows its id
+  ([ADR-005](docs/adr/005-connect-by-node-id.md), not implemented). Still open
+  is whether the id hashes the node's identity keys or its transport key.
 - **Negotiation.** The version byte is unassigned, and how a node that speaks
   both BOLT 8 and this picks between them isn't specified.
 - **Denial of service.** Act one costs the responder a decapsulation before

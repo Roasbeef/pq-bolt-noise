@@ -113,3 +113,9 @@ satisfies the ephemeral key's IND-1CCA requirement.
 **Mandatory SEEC.** The paper uses SEEC for all randomness. It is local and
 invisible on the wire, so the spec recommends it and the package offers a
 reader; it does not require it.
+
+## Second addendum, 2026-12-21
+
+[ADR-005](005-connect-by-node-id.md) reverses the choice against pqXX above,
+with a pre-shared key made from the node id to keep the responder from
+answering a peer that does not know it. It is not implemented yet.

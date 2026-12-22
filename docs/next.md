@@ -64,19 +64,18 @@ going on with no ciphertext is wrong whatever the KEM does.
 
 ## Rulings
 
-They are in ADR-001 to ADR-004 and the spec's "Choices the source does not
+They are in ADR-001 to ADR-005 and the spec's "Choices the source does not
 settle". Revisit one only with a reason its record does not already weigh.
 One is in no ADR: a node learns a peer's static KEM key from gossip, which
-today's `node_announcement` can bootstrap with a TLV (owner, 2026-12-07). So
-only a node that was never announced, and is reached by URI, needs another
-way.
+today's `node_announcement` can bootstrap with a TLV (owner, 2026-12-07).
+ADR-005 will make that unnecessary for connecting: the responder sends its key
+to a peer that knows its node id.
 
 ## What is open
 
 The [open questions page](wiki/open-questions.md) has each item in full.
 
-- Owner decisions: first contact by URI (#2; the format is
-  `node_id@host:port`), the version byte (#3) and the
+- Owner decisions: which hash a node id is (#2, ADR-005), the version byte (#3) and the
   rest of ADR-001's choices (#5). Whether `init` may ride with act four (#4)
   is settled: it may, and nothing else may, which BOLT 1 already requires.
 - Gaps in the evidence: whether Post Quantum Noise's proof carries over
@@ -93,6 +92,13 @@ The [open questions page](wiki/open-questions.md) has each item in full.
 
 ## What to do next
 
+0. Implement ADR-005: `X1X1mlkem` with `psk0`. Settle which hash the node id is
+   and what act two carries, then change the spec, the acts and the vectors
+   together, and redo the ProVerif model first, with an attacker that knows
+   the node id. Exit: the model covers both authentications and both sides'
+   identity hiding, with a variant that skips the check before act three and
+   fails, and `make check` passes. Do this before items 2, 3, 5 and 6, which
+   would otherwise be done for a pattern that is being replaced.
 1. Owner review of the rest of ADR-001 and the spec's choices table (#5). Exit: ADR status
    changed to accepted or amended.
 2. An independent reading of the spec into a second implementation that

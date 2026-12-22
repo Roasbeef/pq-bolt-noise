@@ -21,3 +21,6 @@ what follows from it, and what was considered and not done.
 - [004](004-mandatory-hybrid-separate-keys.md): `ML-KEM-768+P521packed` is
   the mandatory suite, and the static transport key is separate from the
   onion key.
+- [005](005-connect-by-node-id.md): a node is reached with only its 32-byte
+  id, by moving to `X1X1mlkem` with `psk0`. Accepted in direction, not
+  implemented.

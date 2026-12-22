@@ -33,38 +33,27 @@ up a property BOLT 8 has, that a responder never reveals its identity to a
 peer that does not already know it. The draft recommends the full key, and
 ADR-001 keeps XK only and leaves the URI to the handoff.
 
-Since then the owner has set another direction (2026-12-21). A URI is
-`node_id@host:port`, and the node id is the one pq-lightning-gossip defines:
+The owner has since chosen the third option, with a change that keeps the
+property ([ADR-005](../../adr/005-connect-by-node-id.md), 2026-12-21, not
+implemented). A URI is `node_id@host:port`. The handshake becomes the Noise
+draft's `X1X1mlkem`, in which the responder sends its static key in act two,
+with `psk0` set to the node id. A peer that does not know the id fails the tag
+of act one and gets no answer.
 
-    node_id = H_tag("lightning/node_id", identity_record)
+The id is a public value, so the pre-shared key authenticates nobody. The
+initiator has to check the key it receives against the id before act three,
+which carries its own static key. How depends on what the id hashes, which is
+open:
 
-where the record holds the node's P-521 and SHRINCS signing keys. The id is a
-hash, so it is a name to look up and check, not a key to connect with.
+| The id is the hash of | The initiator checks | A new transport key |
+|---|---|---|
+| The transport key | That the received key hashes to the id | Changes the id |
+| The identity keys, as in gossip | That the identity record hashes to the id, and that its keys signed the received key | Keeps the id |
 
-Only the KEM key makes this necessary. The identity record with both signing
-keys is 119 bytes (computed in pq-lightning-gossip), small enough to put in a
-URI as it is. But act one encapsulates to the transport key, 1,250 bytes for
-the mandatory suite, so carrying the signing keys would not remove the lookup.
-
-Each
-implementation keeps a local address book from node id to the identity record
-and the signed KEM keys. Gossip fills it for announced nodes, and a user can
-add an entry by hand. Before act one the initiator:
-
-1. looks up the node id and takes the identity record and the signed message
-   that carries the transport key;
-2. checks that the record hashes to the node id in the URI;
-3. checks the signature on the KEM keys under the record's signing keys;
-4. runs the handshake to that transport key.
-
-Act two then authenticates the responder as the holder of that key, so the
-chain runs from the URI to the peer. The hash is never sent, and no message of
-the handshake changes. Checks 2 and 3 have to come first: act one is encrypted
-to the transport key, so a check during the handshake would come after the
-initiator had already used the wrong key. This is argued, not modeled.
-
-This covers every node the book already holds. The first connection to an
-unannounced node is still open; see [open questions](../open-questions.md).
+Act four's tag then shows that the peer holds the private key. Only the KEM
+key makes any of this necessary: the identity record is 119 bytes (computed in
+pq-lightning-gossip) and would fit in a URI, but act one of `X1Kmlkem`
+encapsulates to the transport key, which would not.
 
 ## One static KEM key or two
 

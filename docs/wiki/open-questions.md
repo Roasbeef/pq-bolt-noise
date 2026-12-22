@@ -15,26 +15,24 @@ consequences, and delete the entry here.
 
 ## Owner decisions
 
-**First contact by URI.** XK needs the responder's whole public key before act
-one, 1,250 bytes for the mandatory suite, and act one cannot encapsulate to a
-hash. The owner's direction (2026-12-21) is that a URI is `node_id@host:port`,
-with the node id of pq-lightning-gossip: a 32-byte tagged hash of the node's
-P-521 and SHRINCS signing keys. A local address book maps the id to the keys,
-and the initiator checks them before act one, as
-[node keys](concepts/node-keys-and-discovery.md) sets out. The signing keys
-sign the KEM keys, so a KEM key can rotate without changing the URI.
+**Connecting by node id.** The direction is settled and not implemented
+([ADR-005](../adr/005-connect-by-node-id.md), 2026-12-21): the handshake moves
+to the Noise draft's `X1X1mlkem` with `psk0`, where the pre-shared key is the
+32-byte node id, so a URI is `node_id@host:port` and the responder sends its
+static key only to a peer that knows its id. Open within it:
 
-Three things are open. How the first connection to an unannounced node works
-when its keys are not in the book: fetching them from the node in the clear
-gives up BOLT 8's property that a responder never reveals its identity to a
-peer that does not already know it, unless the peer first shows that it knows
-the node id, and no such step is designed. Until one is, the keys have to be
-passed out of band. How a stale entry is noticed, since an old signed KEM key
-still checks out after it is replaced. And how a responder learns the node id
-of an unannounced initiator: act three carries only its transport key, so the
-signed record that ties the key to a node id has to arrive some other way.
+- Which hash the id is: of the identity keys, as in gossip, which lets the
+  transport key rotate and needs a signature in act two; or of the transport
+  key, which needs neither and changes the id at every rotation. The owner
+  leans to the identity keys.
+- How the signature on a transport key expires or is replaced.
+- Whether it matters that a watcher who knows an id can tell from act one that
+  this node was dialed, which `X1Kmlkem` does not allow.
+- Whether any existing analysis covers the pattern with a pre-shared key.
+
 Blocks: any wallet or node-connect flow for unannounced nodes that accept
-connections. Discussed in [next.md](../next.md) and ADR-001.
+connections. Discussed in ADR-005 and
+[node keys](concepts/node-keys-and-discovery.md).
 Tracked in [#2](https://github.com/Roasbeef/pq-bolt-noise/issues/2).
 
 **Version byte of the mandatory suite.** The mandatory suite is
