@@ -38,6 +38,18 @@ module Idle = {
 op honest (k : pkey * skey) : bool =
   (k.`1.`1, k.`2.`1) \in kg /\ (k.`1.`2, k.`2.`2) \in dkg.
 
+(* The chaining key, key and handshake hash after act one, as both sides
+   compute them from the responder's public key, the nonce and the
+   initiator's ephemeral key. *)
+op ck1 (pkR : pkey) (n : nonce) : word =
+  (hkdfn (hkdf3 ck0 (tid pkR)).`1 n).`1.
+
+op tk1 (pkR : pkey) (n : nonce) : word =
+  (hkdfn (hkdf3 ck0 (tid pkR)).`1 n).`2.
+
+op h1 (pkR : pkey) (n : nonce) (pkE : pkey) : hstate =
+  mixpk (mixn (mixw h0 (hkdf3 ck0 (tid pkR)).`2) n) pkE.
+
 section.
 
 (* The ML-KEM half is perfectly correct and its distributions are lossless
@@ -92,70 +104,99 @@ lemma fwd_true :
   equiv[KX(RealKey, Fwd).main ~ Idle.main : true ==> res{1}].
 proof.
 proc; inline Fwd(HS(RealKey)).run.
-seq 28 0 : (
+(* Act one, as the game makes it. *)
+seq 30 0 : (
   HS.ist{1} = 0 /\ HS.rst{1} = 0 /\ HS.key{1} = None /\
-  honest (HS.pkI{1}, HS.skI{1}) /\ honest (m1{1}.`1, HS.esk{1}) /\
-  hdec HS.skR{1} m1{1}.`2 <> None /\
-  HS.ick{1} = (hkdf ck0 (hdec HS.skR{1} m1{1}.`2)).`1 /\
-  m1{1}.`3 = seal0 (hkdf ck0 (hdec HS.skR{1} m1{1}.`2)).`2 0
-               (mixct (mixpk HS.hR{1} m1{1}.`1) m1{1}.`2) /\
-  HS.ih{1} = mixtag (mixct (mixpk HS.hR{1} m1{1}.`1) m1{1}.`2) m1{1}.`3).
-+ inline HK.keygen HK.encaps.
-  wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}.
+  honest (HS.pkI{1}, HS.skI{1}) /\ honest (HS.pkR{1}, HS.skR{1}) /\
+  honest (m1{1}.`2, HS.esk{1}) /\
+  HS.ick{1} = ck1 HS.pkR{1} m1{1}.`1 /\
+  m1{1}.`3 = seal0 (tk1 HS.pkR{1} m1{1}.`1) 0 (h1 HS.pkR{1} m1{1}.`1 m1{1}.`2) /\
+  HS.ih{1} = mixtag (h1 HS.pkR{1} m1{1}.`1 m1{1}.`2) m1{1}.`3).
++ inline HK.keygen.
+  wp; rnd{1}; wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}; wp; rnd{1}; rnd{1}.
   auto => />.
-  rewrite kg_ll dkg_ll /= => -[pkR skR] hR [dpR dsR] hdR.
-  rewrite (enc_ll pkR skR hR) /= => -[s1 c1] h1 [ep es] he.
-  move=> [pkI skI] hI [dpI dsI] hdI [pkE skE] hE [dpE dsE] hdE /=.
-  have := hdec_honest ((pkR, dpR), (skR, dsR)) (s1, c1) (ep, es).
-  by rewrite /honest /= hR hdR h1 he /= => ->.
+  by rewrite kg_ll dkg_ll /= => *; rewrite -!pairS.
+(* Act two, from the responder. *)
 seq 1 0 : (
   HS.ist{1} = 0 /\ HS.rst{1} = 1 /\ HS.key{1} = None /\
-  honest (HS.pkI{1}, HS.skI{1}) /\
+  honest (HS.pkI{1}, HS.skI{1}) /\ honest (HS.pkR{1}, HS.skR{1}) /\
   o2{1} <> None /\ hdec HS.esk{1} (oget o2{1}).`1 <> None /\
   HS.rck{1} = (hkdf HS.ick{1} (hdec HS.esk{1} (oget o2{1}).`1)).`1 /\
   HS.rtk{1} = (hkdf HS.ick{1} (hdec HS.esk{1} (oget o2{1}).`1)).`2 /\
-  (oget o2{1}).`2 = seal0 HS.rtk{1} 0 (mixct HS.ih{1} (oget o2{1}).`1) /\
-  HS.rh{1} = mixtag (mixct HS.ih{1} (oget o2{1}).`1) (oget o2{1}).`2).
+  (oget o2{1}).`2 = sealpk HS.rtk{1} 0 (mixct HS.ih{1} (oget o2{1}).`1) HS.pkR{1} /\
+  (oget o2{1}).`3 =
+    seal0 HS.rtk{1} 1 (mixcpk (mixct HS.ih{1} (oget o2{1}).`1) (oget o2{1}).`2) /\
+  HS.rh{1} =
+    mixtag (mixcpk (mixct HS.ih{1} (oget o2{1}).`1) (oget o2{1}).`2) (oget o2{1}).`3).
 + inline *; sp.
   rcondt{1} 1; first by auto.
-  sp; rcondt{1} 1; first by auto.
   sp; rcondt{1} 1; first by auto => />; smt(open0_seal0).
   sp; rcondt{1} 1; first by auto => />; smt(mpk_ok_kg dpk_ok_dkg).
   wp; rnd{1}; rnd{1}; auto => />.
-  move=> &1 hck hoss hm hI1 hI2 hE1 hE2 hok _.
+  move=> &1 ckL tkL h3 hn hI1 hI2 hR1 hR2 hE1 hE2 hc1.
   rewrite (enc_ll _ _ hE1) dkg_ll /= => e he d hd.
-  have := hdec_honest (m1{1}.`1, HS.esk{1}) e d _ he hd.
+  have := hdec_honest (m1{1}.`2, HS.esk{1}) e d _ he hd.
   - by rewrite /honest /= hE1 hE2.
-  move=> /= ->; smt(get_some).
+  move=> /= ->; rewrite /ck1 /h1; smt().
+(* Act three, from the initiator. *)
 seq 1 0 : (
   HS.ist{1} = 1 /\ HS.rst{1} = 1 /\ HS.key{1} = None /\
   honest (HS.pkI{1}, HS.skI{1}) /\
-  HS.ick{1} = HS.rck{1} /\ HS.itk{1} = HS.rtk{1} /\
-  o3{1} = Some (sealpk HS.rtk{1} 1 HS.rh{1} HS.pkI{1},
-                seal0 HS.rtk{1} 2
-                  (mixcpk HS.rh{1} (sealpk HS.rtk{1} 1 HS.rh{1} HS.pkI{1}))) /\
-  HS.ih{1} = mixtag (mixcpk HS.rh{1} (oget o3{1}).`1) (oget o3{1}).`2).
-+ by inline *; auto => />; smt(open0_seal0).
-seq 1 0 : (
-  HS.ist{1} = 1 /\ HS.key{1} = None /\ o4{1} <> None /\
-  openct HS.itk{1} 3 HS.ih{1} (oget o4{1}).`1 <> None /\
-  hdec HS.skI{1} (oget (openct HS.itk{1} 3 HS.ih{1} (oget o4{1}).`1)) <> None /\
-  (oget o4{1}).`2 =
-    seal0 (hkdf HS.ick{1}
-             (hdec HS.skI{1}
-                (oget (openct HS.itk{1} 3 HS.ih{1} (oget o4{1}).`1)))).`2 0
-      (mixcct HS.ih{1} (oget o4{1}).`1)).
+  o3{1} <> None /\
+  openct HS.rtk{1} 2 HS.rh{1} (oget o3{1}).`1 <> None /\
+  hdec HS.skR{1} (oget (openct HS.rtk{1} 2 HS.rh{1} (oget o3{1}).`1)) <> None /\
+  HS.ick{1} =
+    (hkdf HS.rck{1}
+       (hdec HS.skR{1} (oget (openct HS.rtk{1} 2 HS.rh{1} (oget o3{1}).`1)))).`1 /\
+  HS.itk{1} =
+    (hkdf HS.rck{1}
+       (hdec HS.skR{1} (oget (openct HS.rtk{1} 2 HS.rh{1} (oget o3{1}).`1)))).`2 /\
+  (oget o3{1}).`2 = sealpk HS.itk{1} 0 (mixcct HS.rh{1} (oget o3{1}).`1) HS.pkI{1} /\
+  (oget o3{1}).`3 =
+    seal0 HS.itk{1} 1 (mixcpk (mixcct HS.rh{1} (oget o3{1}).`1) (oget o3{1}).`2) /\
+  HS.ih{1} =
+    mixtag (mixcpk (mixcct HS.rh{1} (oget o3{1}).`1) (oget o3{1}).`2) (oget o3{1}).`3).
 + inline *; sp.
   rcondt{1} 1; first by auto.
+  sp; rcondt{1} 1; first by auto.
   sp; rcondt{1} 1; first by auto => />; smt(openpk_sealpk).
   sp; rcondt{1} 1; first by auto => />; smt(open0_seal0 openpk_sealpk).
   sp; rcondt{1} 1; first by auto => />; smt(openpk_sealpk mpk_ok_kg dpk_ok_dkg).
   wp; rnd{1}; rnd{1}; auto => />.
-  move=> &1 hI1 hI2; rewrite openpk_sealpk /= (enc_ll _ _ hI1) dkg_ll /=.
-  move=> e he d hd; rewrite !openct_sealct /=.
+  move=> &1 hck hoss hm hI1 hI2 hR1 hR2 ho2 hd2 hc2 ht2.
+  have htk : tk0{1} = (hkdf HS.ick{1} (hdec HS.esk{1} (oget o2{1}).`1)).`2 by smt().
+  rewrite htk hc2 openpk_sealpk /= (enc_ll _ _ hR1) dkg_ll /= => e he d hd.
+  rewrite !openct_sealct /=.
+  have := hdec_honest (HS.pkR{1}, HS.skR{1}) e d _ he hd.
+  - by rewrite /honest /= hR1 hR2.
+  move=> /= ->; smt().
+(* Act four, from the responder. *)
+seq 1 0 : (
+  HS.ist{1} = 1 /\ HS.key{1} = None /\ o4{1} <> None /\
+  openct HS.itk{1} 2 HS.ih{1} (oget o4{1}).`1 <> None /\
+  hdec HS.skI{1} (oget (openct HS.itk{1} 2 HS.ih{1} (oget o4{1}).`1)) <> None /\
+  (oget o4{1}).`2 =
+    seal0 (hkdf HS.ick{1}
+             (hdec HS.skI{1}
+                (oget (openct HS.itk{1} 2 HS.ih{1} (oget o4{1}).`1)))).`2 0
+      (mixcct HS.ih{1} (oget o4{1}).`1)).
++ inline *; sp.
+  rcondt{1} 1; first by auto.
+  sp; rcondt{1} 1; first by auto.
+  sp; rcondt{1} 1; first by auto.
+  sp; rcondt{1} 1; first by auto => />; smt(openpk_sealpk).
+  sp; rcondt{1} 1; first by auto => />; smt(open0_seal0 openpk_sealpk).
+  sp; rcondt{1} 1; first by auto => />; smt(openpk_sealpk mpk_ok_kg dpk_ok_dkg).
+  wp; rnd{1}; rnd{1}; auto => />.
+  move=> &1 hck hoc hm hI1 hI2 ho3 hoc3 hd3 hp3 ht3.
+  have htk : tk0{1} = (hkdf HS.rck{1}
+    (hdec HS.skR{1} (oget (openct HS.rtk{1} 2 HS.rh{1} (oget o3{1}).`1)))).`2.
+  + by smt().
+  rewrite htk hp3 openpk_sealpk /= (enc_ll _ _ hI1) dkg_ll /= => e he d hd.
+  rewrite !openct_sealct /=.
   have := hdec_honest (HS.pkI{1}, HS.skI{1}) e d _ he hd.
   - by rewrite /honest /= hI1 hI2.
-  by move=> /= ->.
+  move=> /= ->; smt().
 by inline *; auto => />; smt(open0_seal0).
 qed.
 
