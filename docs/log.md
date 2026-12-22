@@ -202,3 +202,18 @@ passed with the check removed; the tests now use empty inputs and a key from
 a twin instance, and a mutation run killed all seven removals. The draft
 hybrid joined the bit flip schemes. `hybrid` coverage is 93.9%.
 
+
+## [2026-12-21] change | The EasyCrypt games in VCVio
+
+Added `docs/formal/vcvio/`, a Lean 4.36.0 workspace on the VCVio commit
+libp521's `lean-vcv` pins, with its dependencies copied from there rather
+than fetched. It restates the KX game, the IND-CCA, `IkmGame` and `MuGame`
+assumptions, the key schedules and the reductions of the EasyCrypt proof,
+and proves three of its eight game steps again: `hop_final`, `hopA` and
+`hop_sched`. The other five (`hop_kem`, `hopB` to `hopE`) are stated as
+propositions, and `initiator_key_secrecy_of_hops` derives the restated
+target from them. An axiom check in the build found only `propext`,
+`Classical.choice` and `Quot.sound` under all thirteen listed theorems. A
+build of the workspace's own modules took 30.7 seconds of wall time.
+`make vcvio` runs it and is not part of `make check`. `make doc-check` now
+skips `.lake` directories, which hold third-party Markdown.

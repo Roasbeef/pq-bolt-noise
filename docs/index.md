@@ -23,6 +23,7 @@ history is in [log.md](log.md).
 - [Joint ProVerif model with one static key](formal/proverif/shared-key/README.md): this handshake and pq-sphinx's onion under one KEM key, symbolic, with broken variants.
 - [Lean model](formal/lean/README.md): the handshake with stage-indexed state, functional theorems, and a check against the vectors. No security property.
 - [EasyCrypt proof](formal/easycrypt/README.md): initiator key secrecy for one session each side, computational and classical, with the spec's departures from the paper.
+- [VCVio workspace](formal/vcvio/README.md): the EasyCrypt games restated in Lean with VCVio, three of the proof's eight game steps proved, the rest stated. Not a proof that the protocol is secure.
 
 ## Wiki: start here
 

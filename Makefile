@@ -1,7 +1,7 @@
 # Gates for this repository. AGENTS.md says when to run which.
 
 .PHONY: check fmt-check vet test race fuzz sizes vectors doc-check proverif \
-	proverif-shared-key lean lean-vectors easycrypt
+	proverif-shared-key lean lean-vectors easycrypt vcvio
 
 # The full gate. Run before calling any change done.
 check: fmt-check vet race doc-check
@@ -68,3 +68,10 @@ easycrypt:
 # and pq-sphinx's onion. Needs ProVerif 2.05; not part of check.
 proverif-shared-key:
 	@bash docs/formal/proverif/shared-key/run.sh
+
+# Build the VCVio workspace: the handshake as a VCVio game, three of the
+# EasyCrypt proof's game steps proved again, and its axiom check. Needs elan
+# and VCVio's dependencies in docs/formal/vcvio/.lake; not part of check.
+# docs/formal/vcvio/README.md says what is proven and how to get them.
+vcvio:
+	cd docs/formal/vcvio && lake build
