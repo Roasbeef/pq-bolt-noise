@@ -34,6 +34,7 @@ docs/
     shared-key/      The joint model with pq-sphinx's onion under one key.
   formal/lean/       The Lean model of the handshake and its vector check.
   formal/easycrypt/  The EasyCrypt proof of initiator key secrecy.
+  formal/vcvio/      The same games in VCVio, with three of its steps proved.
   adr/               Decision records, append-only numbering.
   raw/               Sources, or pointers to them. Read them, never edit.
   wiki/              Pages maintained by the agent.
