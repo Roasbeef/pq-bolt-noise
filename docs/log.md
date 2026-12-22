@@ -303,9 +303,11 @@ send its `init` and nothing else, where it said nothing it would not send to
 any peer claiming the key. BOLT 1's `init` requirements, read today, already
 make a node wait for its peer's `init` before it sends any other message, so
 the question of what may ride with act four (#4) leaves the open list. The
-node URI entry (#2) records the owner's direction: a hash as a short form,
-looked up in a local address book and checked before act one, since act one
-cannot encapsulate to a hash. The first connection to an unannounced node
-stays open. The README writes the handshake
+node URI entry (#2) records the owner's direction: a URI is
+`node_id@host:port`, with gossip's node id, the tagged hash of the node's two
+signing keys. A local address book maps it to the keys, and the initiator
+checks them against the hash before act one. The first connection to an
+unannounced node stays open, and so does how a responder learns an unannounced
+initiator's node id. The README writes the handshake
 pattern on separate lines, as the spec does. No code, vectors or models
 change.

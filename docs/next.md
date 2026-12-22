@@ -75,7 +75,8 @@ way.
 
 The [open questions page](wiki/open-questions.md) has each item in full.
 
-- Owner decisions: the node URI format (#2), the version byte (#3) and the
+- Owner decisions: first contact by URI (#2; the format is
+  `node_id@host:port`), the version byte (#3) and the
   rest of ADR-001's choices (#5). Whether `init` may ride with act four (#4)
   is settled: it may, and nothing else may, which BOLT 1 already requires.
 - Gaps in the evidence: whether Post Quantum Noise's proof carries over

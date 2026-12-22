@@ -33,11 +33,38 @@ up a property BOLT 8 has, that a responder never reveals its identity to a
 peer that does not already know it. The draft recommends the full key, and
 ADR-001 keeps XK only and leaves the URI to the handoff.
 
-Since then the owner has proposed a short form (2026-12-21): the URI carries a
-hash that commits to the node's keys, and a local address book maps it to the
-full keys, which are checked against the hash before act one. That covers every
-node the book already holds. The first connection to an unannounced node is
-still open; see [open questions](../open-questions.md).
+Since then the owner has set another direction (2026-12-21). A URI is
+`node_id@host:port`, and the node id is the one pq-lightning-gossip defines:
+
+    node_id = H_tag("lightning/node_id", identity_record)
+
+where the record holds the node's P-521 and SHRINCS signing keys. The id is a
+hash, so it is a name to look up and check, not a key to connect with.
+
+Only the KEM key makes this necessary. The identity record with both signing
+keys is 119 bytes (computed in pq-lightning-gossip), small enough to put in a
+URI as it is. But act one encapsulates to the transport key, 1,250 bytes for
+the mandatory suite, so carrying the signing keys would not remove the lookup.
+
+Each
+implementation keeps a local address book from node id to the identity record
+and the signed KEM keys. Gossip fills it for announced nodes, and a user can
+add an entry by hand. Before act one the initiator:
+
+1. looks up the node id and takes the identity record and the signed message
+   that carries the transport key;
+2. checks that the record hashes to the node id in the URI;
+3. checks the signature on the KEM keys under the record's signing keys;
+4. runs the handshake to that transport key.
+
+Act two then authenticates the responder as the holder of that key, so the
+chain runs from the URI to the peer. The hash is never sent, and no message of
+the handshake changes. Checks 2 and 3 have to come first: act one is encrypted
+to the transport key, so a check during the handshake would come after the
+initiator had already used the wrong key. This is argued, not modeled.
+
+This covers every node the book already holds. The first connection to an
+unannounced node is still open; see [open questions](../open-questions.md).
 
 ## One static KEM key or two
 

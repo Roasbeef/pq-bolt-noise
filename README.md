@@ -137,12 +137,11 @@ had no constant-time audit, and secrets aren't zeroized.
 
 ## Open questions
 
-- **Node URI format.** XK needs the responder's whole public key before act
-  one: 1,250 bytes for the mandatory suite, where a URI carries 33 today. The
-  likely answer is a short form: a hash that commits to the node's keys, which
-  each implementation looks up in a local address book, filled mostly from
-  gossip, and checks before act one. That leaves the first connection to an
-  unannounced node that isn't in the book.
+- **First contact by URI.** A node URI becomes `node_id@host:port`, where the
+  node id is gossip's 32-byte tagged hash of the node's two signing keys. The
+  initiator looks up the full keys in a local address book, filled from gossip
+  or by hand, and checks them against the hash before act one. What's open is
+  the first connection to an unannounced node that isn't in the book.
 - **Negotiation.** The version byte is unassigned, and how a node that speaks
   both BOLT 8 and this picks between them isn't specified.
 - **Denial of service.** Act one costs the responder a decapsulation before

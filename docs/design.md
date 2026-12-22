@@ -197,7 +197,9 @@ key and fetch the key in the clear first. Or carry a hash and run the pqXX
 pattern, where the responder sends its key during the handshake. The last
 two give up a property BOLT 8 has today: a responder never reveals its
 identity to a peer that does not already know it. Recommendation: full key
-in the URI, keep XK only.
+in the URI, keep XK only. (Superseded 2026-12-21: XK stays, and the
+URI carries the node id, resolved through a local address book. See [node
+keys](wiki/concepts/node-keys-and-discovery.md).)
 
 ## What the KEM must provide
 

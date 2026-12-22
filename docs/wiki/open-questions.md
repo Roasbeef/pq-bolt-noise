@@ -15,29 +15,26 @@ consequences, and delete the entry here.
 
 ## Owner decisions
 
-**Node URI format.** XK needs the responder's whole public key before act
-one, 1,250 bytes for the mandatory suite where a URI carries 33 today, and act
-one cannot encapsulate to a hash. The owner's direction (2026-12-21) is a
-short form: the URI carries a hash that commits to the node's keys, each
-implementation keeps a local address book from that hash to the full keys, and
-the keys are checked against the hash before act one. Gossip fills the book for
-announced nodes, and a node that only dials out needs no URI, since its key
-travels in act three. pq-lightning-gossip's 32-byte node id, a hash of the
-node's P-521 and SHRINCS signing keys, could be that hash: those keys sign the
-KEM keys, so a KEM key can rotate without changing the URI.
+**First contact by URI.** XK needs the responder's whole public key before act
+one, 1,250 bytes for the mandatory suite, and act one cannot encapsulate to a
+hash. The owner's direction (2026-12-21) is that a URI is `node_id@host:port`,
+with the node id of pq-lightning-gossip: a 32-byte tagged hash of the node's
+P-521 and SHRINCS signing keys. A local address book maps the id to the keys,
+and the initiator checks them before act one, as
+[node keys](concepts/node-keys-and-discovery.md) sets out. The signing keys
+sign the KEM keys, so a KEM key can rotate without changing the URI.
 
-Three things are open. What the hash covers: the node id, or the KEM keys
-themselves, which would make a URI stale at each rotation. How the first
-connection to an unannounced node works when its keys are not in the book:
-fetching them from the node in the clear gives up BOLT 8's property that a
-responder never reveals its identity to a peer that does not already know it,
-unless the peer first shows that it knows the hash, and no such step is
-designed; the alternative is the whole key in the URI (a binary QR code holds
-2,953 bytes, so Kaiburr-1792 at 2,720 barely fits). And how a stale entry is
-noticed, since an old signed KEM key still checks out after it is replaced.
+Three things are open. How the first connection to an unannounced node works
+when its keys are not in the book: fetching them from the node in the clear
+gives up BOLT 8's property that a responder never reveals its identity to a
+peer that does not already know it, unless the peer first shows that it knows
+the node id, and no such step is designed. Until one is, the keys have to be
+passed out of band. How a stale entry is noticed, since an old signed KEM key
+still checks out after it is replaced. And how a responder learns the node id
+of an unannounced initiator: act three carries only its transport key, so the
+signed record that ties the key to a node id has to arrive some other way.
 Blocks: any wallet or node-connect flow for unannounced nodes that accept
-connections. Discussed in [node keys](concepts/node-keys-and-discovery.md),
-[next.md](../next.md) and ADR-001.
+connections. Discussed in [next.md](../next.md) and ADR-001.
 Tracked in [#2](https://github.com/Roasbeef/pq-bolt-noise/issues/2).
 
 **Version byte of the mandatory suite.** The mandatory suite is
