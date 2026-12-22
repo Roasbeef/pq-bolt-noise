@@ -1316,7 +1316,7 @@ end section Generic.
    advantage in telling the initiator's transport keys from a fresh uniform
    pair is at most, once per Mode: the probability that R finds a second
    preimage of an honest key's transport id, the IND-CCA advantage of the
-   ML-KEM half against B, the dual-PRF advantage of HKDF against CA, the
+   ML-KEM half against B, the Dual advantage of HKDF against CA, the
    multi-key PRF advantage of HKDF against CB and CC, and the probability
    that an honest ML-KEM ciphertext fails to decapsulate. *)
 lemma initiator_key_secrecy_delta &m :

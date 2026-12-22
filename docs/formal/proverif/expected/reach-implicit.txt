@@ -1,0 +1,2 @@
+RESULT not (event(IAct2(tid(pk(skR[])),h)) && event(RAct2(tid(pk(skR[])),h))) is false.
+RESULT event(IAct2(tid(pk(skR[])),h)) ==> event(IAct1(tid(pk(skR[])),h)) is true.

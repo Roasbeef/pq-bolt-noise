@@ -422,4 +422,8 @@ every trace. `IAct2` now carries act one's hash. All fourteen variants match:
 eleven in a full run on a loaded machine, and three rerun alone after hitting
 the ten-minute limit. The README, the spec, the index, the overview, the
 security properties and open questions pages, AGENTS.md and next.md now
-describe both ports.
+describe both ports. After a second review, `reach.pv` was added as a
+fifteenth variant (about six seconds) whose results flip if the event goes
+back to the later hash, and the docs now say the EasyCrypt bound does not
+apply as stated to the mandatory hybrid and that `Dual` is stronger than
+HMAC's published dual-PRF property.

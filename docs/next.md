@@ -22,11 +22,11 @@ do not assume.
 | Vectors | `testdata/vectors.json` | ML-KEM-768, DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768, ML-KEM-768+P521packed, with the transport id and act one's nonce. |
 | Draft vectors | `testdata/noise-mlkem-draft.json` | Four of the draft's `X1X1psk0+mlkem` vectors. |
 | Draft hybrids | `hybrid/`, `kem.go` | The Noise draft's ML-KEM+P-521 construction with packed points. |
-| ProVerif | `docs/formal/proverif/` | Rewritten for the new pattern: fourteen variants, all matching. The act-two query was fixed after review to compare act one's hash on both sides. |
+| ProVerif | `docs/formal/proverif/` | Rewritten for the new pattern: fifteen variants, all matching. The act-two query was fixed after review to compare act one's hash on both sides, and `reach-implicit` guards that fix. |
 | Joint symbolic model | `docs/formal/proverif/shared-key/` | Still of `X1Kmlkem`, on purpose, on pinned copies of the old libraries. Ten variants, all matching. |
 | Lean model | `docs/formal/lean/` | Ported: correctness, transcript agreement, rejection of altered acts and of a key that does not match the id, and the vector replay. |
 | Goose workspace | `docs/formal/goose/` | Ported: the translation is regenerated, and the five body proofs and the axiom audit pass. |
-| EasyCrypt proof | `docs/formal/easycrypt/` | Ported, no admit: initiator key secrecy for one session per side, under IND-CCA of the ML-KEM half, the Dual and Mu HKDF assumptions, and second-preimage resistance of the transport id. Needs Alt-Ergo and Z3. |
+| EasyCrypt proof | `docs/formal/easycrypt/` | Ported, no admit: initiator key secrecy for one session per side, under IND-CCA of the ML-KEM half, the Dual and Mu HKDF assumptions, and second-preimage resistance of the transport id. Doesn't apply as stated to the mandatory hybrid, and reaches ML-KEM alone only by an argued instance. Needs Alt-Ergo and Z3. |
 | VCVio workspace | `docs/formal/vcvio/` | Ported: three game steps proved, five stated as hypotheses, no sorry. |
 | Decisions | `docs/adr/` | ADR-001 to ADR-005, with ADR-005 implemented. |
 
@@ -40,7 +40,7 @@ do not assume.
 | The act-two parse check has a test | `TestBadKeyWithValidTag` gives the initiator the id of a key that does not parse, and fails with the check removed. |
 | Vectors reproduce | `TestVectors`. These vectors are self-generated: they catch regressions, not a shared misreading of the spec. |
 | Act sizes | `make sizes`; `TestHandshakeAllSchemes` checks every act against the spec's formulas. |
-| ProVerif results | `make proverif` on 2026-12-21, ProVerif 2.05, 439.5 s with other jobs running, all fourteen variants matched. Its README says what each shows and which three variants did not finish. |
+| ProVerif results | `make proverif` on 2026-12-21, ProVerif 2.05, 439.5 s with other jobs running, all fourteen variants matched; `reach-implicit`, added on 2026-12-22, matches in about 6 s. Its README says what each shows and which three variants did not finish. |
 | Joint ProVerif results | `make proverif-shared-key` on 2026-12-21, 1,076.74 s with other jobs running, all ten matched, on the `X1Kmlkem` libraries. |
 | Lean theorems | `make lean` on 2026-12-21, exit 0. Over abstract primitives; no security property. |
 | Goose proofs | `make goose PERENNIAL=../perennial-goose` on 2026-12-21, exit 0. |

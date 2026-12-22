@@ -11,8 +11,8 @@ Four assumptions, as in `docs/formal/easycrypt/Handshake.ec`.
   the key is the encapsulated one, and with `true` a uniform one, as in
   EasyCrypt's `IND_CCA_P(K, O_CCA2_Default, A).main(b)`. This is not VCVio's
   two-phase `KEMScheme.IND_CCA_Game`, which samples the bit itself.
-* `DualGame`: HKDF is a PRF keyed by the first half of its input keying
-  material, the ML-KEM secret, with the salt and the Diffie-Hellman value
+* `DualGame`: HKDF is a PRF keyed by the first component of its input
+  keying material, the 32-byte ML-KEM secret, with the salt and the Diffie-Hellman value
   as the PRF's input, both chosen by the adversary. This is VCVio's
   `PRFScheme` with a uniform key, and its ideal side is VCVio's lazy random
   oracle. A 64-byte answer is sampled as a pair of uniform halves, as in

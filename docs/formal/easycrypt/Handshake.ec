@@ -202,9 +202,11 @@ module HK = {
    bytes of its input keying material, the ML-KEM secret, with its salt and
    the rest of its input keying material, the Diffie-Hellman value, as the
    PRF's input. The adversary chooses both, and may ask more than once.
-   This is the dual-PRF property of HMAC with an adversarially chosen HMAC
-   key, which here is the salt: the secret enters at act three, where the
-   salt is a chaining key the adversary can compute. The real oracle samples
+   This is stronger than the dual-PRF property of HMAC in the literature,
+   which keys HMAC by its whole message; here only the first 32 bytes are
+   secret, and the HMAC key, the salt, is chosen by the adversary. It is
+   needed because the secret enters at act three, where the salt is a
+   chaining key the adversary can compute. The real oracle samples
    one key and answers with HKDF. The ideal one answers with a random
    function of the input; its 64 bytes are sampled as two uniform
    halves. *)

@@ -32,6 +32,7 @@ variants=(
 	"scan-implicit kem-implicit spec scan"
 	"scan-explicit kem-explicit spec scan"
 	"scan-broken-no-psk kem-implicit broken-no-psk scan"
+	"reach-implicit kem-implicit spec reach"
 )
 
 if [ -n "${PROVERIF:-}" ]; then

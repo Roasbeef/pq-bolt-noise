@@ -75,7 +75,10 @@ session on each side and a classical adversary, it bounds the initiator's
 key secrecy at acceptance by the IND-CCA security of the ML-KEM half, two
 HKDF assumptions (one of them, Dual, new with this pattern, since act
 three's salt is a chaining key the adversary can compute) and
-second-preimage resistance of the transport id. The [VCVio
+second-preimage resistance of the transport id. It does not apply as stated
+to the mandatory P-521 hybrid, and reaches ML-KEM alone only through an
+argued instance; its README says which lemma applies to which suite. The
+[VCVio
 workspace](../../formal/vcvio/README.md) restates three of its game steps in
 Lean and takes the rest as hypotheses. Each README says what it covers.
 

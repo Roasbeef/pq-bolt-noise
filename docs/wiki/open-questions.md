@@ -84,7 +84,8 @@ pseudocode for pqXX (Algorithm 17) has not been compared with the pattern
 line by line. The proofs in the paper were not read here. The Noise ML-KEM
 draft has no proof. The [EasyCrypt proof](../formal/easycrypt/README.md)
 covers one property, the initiator's key secrecy, and its README says it
-doesn't claim the paper's proof covers `psk0` or the nonce. Blocks: any claim of computational security.
+does not claim the paper's proof covers `psk0` or the nonce. Blocks: any
+claim of computational security.
 Discussed in [security properties](concepts/security-properties.md) and the
 spec. Tracked in [#6](https://github.com/Roasbeef/pq-bolt-noise/issues/6).
 

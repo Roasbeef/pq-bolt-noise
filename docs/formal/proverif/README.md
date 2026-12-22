@@ -20,10 +20,10 @@ The results of the old model are in this file's history.
 make proverif
 ```
 
-That runs `run.sh`, which checks fourteen variants side by side and
+That runs `run.sh`, which checks fifteen variants side by side and
 compares each one's `RESULT` lines with the file of the same name in
-`expected/`. On the development machine, with other proof jobs running, it
-took 439.5 seconds of wall time (2,236.75 seconds of user CPU) on
+`expected/`. On the development machine, with other proof jobs running, the
+fourteen other than `reach-implicit` (which takes about six seconds) took 439.5 seconds of wall time (2,236.75 seconds of user CPU) on
 2026-12-21, and every variant matched, with ProVerif 2.05 from the opam
 switch `pq-formal`. In an earlier run of eight variants side by side, the
 slow ones were the trace queries (202 seconds) and the equivalence (178
@@ -95,7 +95,11 @@ public key sends act two with it, and the initiator continues to act three,
 which only the holder of `skR` can read. Both events carry the hash after
 act one, so the query asks whether the honest responder answered the act
 one this initiator sent; an earlier draft gave `IAct2` the hash after act
-two, which no `RAct2` carries, and the query was false for every trace. And
+two, which no `RAct2` carries, and the query was false for every trace.
+`reach.pv`, run as `reach-implicit`, guards that fix: it asks whether the
+two events can carry the same hash at all (false, so they can) and whether
+`IAct2` carries the initiator's own act one hash (true). Both answers flip
+with the old event, which was checked by hand. And
 an attacker that runs the
 initiator's side itself, claiming the honest initiator's key in act three,
 receives the responder's first message encrypted under keys that depend on
