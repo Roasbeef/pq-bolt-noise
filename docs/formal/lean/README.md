@@ -4,9 +4,9 @@ A Lean 4 model of the X1Kmlkem handshake of `machine.go`, `cipher.go` and
 `transport.go`, with its state as a type indexed by role and stage, and
 machine-checked proofs of four properties: correctness, transcript
 agreement, rejection of altered acts, and the transport nonce and rekey
-schedule. The model's hash chain, key split and transport encryption are
-also run on the real primitives and checked against
-`testdata/vectors.json`.
+schedule. The whole honest handshake, on a KEM that replays the
+recorded outputs, and the transport encryption are also run on the real
+primitives and checked against `testdata/vectors.json`.
 
 Lean `v4.36.0`, no Mathlib, no dependencies. `make lean` from the repository
 root checks that the generated data file is current and runs `lake build`;
@@ -102,8 +102,9 @@ here.
 built as `kem.NewHybrid` builds it (keys, seeds and ciphertexts
 concatenated, the seed split at the first scheme's size, any combiner), with
 the six per-half round trips as hypotheses. The hybrid's encoding laws are
-proven, not assumed. So the theorem covers both shapes the Go vectors use:
-a single KEM (ML-KEM-768) and a hybrid of a Diffie-Hellman KEM and ML-KEM.
+proven, not assumed. So the theorem covers every shape the Go vectors use:
+a single KEM, pq-sphinx's DH-first hybrids, and the draft's ML-KEM-first
+hybrid with `concatComb`.
 
 The AEAD laws used are `enc_length` (a ciphertext is the plaintext plus 16
 bytes), a field of `AEAD`, and `AEAD.Correct` (decryption inverts
@@ -216,11 +217,11 @@ keys, and for each of the three encapsulations the public key, seed,
 ciphertext and shared secret. `replayKEM` answers from that record (a secret
 key is its key seed) and fails on any call not in it, so `checkHandshake`
 passes only if the model makes the same KEM calls as `machine.go`, each seed
-slot paired with the same key, and computes the same acts from the answers: every chaining key,
-every AEAD tag, and the encrypted static key and ciphertext of acts three and
-four. What it does not show is that the KEM's answers are right;
-`TestVectors` checks the record against the Go KEM, and the seeds against
-SHAKE-256.
+slot paired with the same key, and computes the same acts from the answers:
+every chaining key, every AEAD tag, and the encrypted static key and
+ciphertext of acts three and four. What it does not show is that the KEM's
+answers are right; `TestVectors` checks the record against the Go KEM, and
+the seeds against SHAKE-256.
 
 Mutations run on 2026-12-21 (not kept in the tree): changing one byte of a
 recorded shared secret fails `checkHandshake`, and so does swapping the two

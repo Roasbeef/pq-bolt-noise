@@ -38,19 +38,11 @@ impostor. Four broken variants fail the matching properties. See the
 [ProVerif model](../implementation/proverif-model.md). A result there says
 nothing about a quantum attacker, about ML-KEM, or about the Go code.
 
-A second, joint ProVerif model gives each node one static KEM key used both
-as its handshake static key and as its pq-sphinx hop key, with both
-protocols running in parallel. ProVerif 2.05 reported, on 2026-12-08, the
-same results for each protocol as its own model gives, so it finds no
-cross-protocol attack. Removing the key separation alone changes nothing;
-removing it and also publishing the onion's replay tag makes responder
-authentication and the secrecy of the initiator's message false. The
-separation itself was read from the code, not checked by the model, and the
-forward secrecy run leaves out the onion's three-hop routes. The protocol
-keeps the two keys separate
-([ADR-004](../../adr/004-mandatory-hybrid-separate-keys.md)), so this
-configuration is not the deployed one. See the
-[joint model's README](../../formal/proverif/shared-key/README.md).
+A second, [joint ProVerif model](../../formal/proverif/shared-key/README.md)
+gives each node one key for both this handshake and pq-sphinx's onion, and
+finds no cross-protocol attack symbolically. The protocol keeps the two keys
+separate ([ADR-004](../../adr/004-mandatory-hybrid-separate-keys.md)), so
+that is not the deployed configuration.
 
 ## Proven in Lean, as functional statements
 
@@ -94,7 +86,8 @@ channel-security statement.
 
 ## Tested
 
-`make check` on 2026-12-07 passes, with coverage at 99.7% of statements. The
+`make check` on 2026-12-21 passes, with coverage at 99.7% of the handshake
+package's statements. The
 tests, fuzz targets and vectors are on the [testing](../implementation/testing.md)
 page. They check the code against this repository's reading of the spec and
 against BOLT 8's transport vectors; the handshake vectors are self-generated.
@@ -102,14 +95,12 @@ against BOLT 8's transport vectors; the handshake vectors are self-generated.
 ## Not checked
 
 No independent implementation has consumed the vectors, though the tests
-reproduce two of the Noise ML-KEM draft's own (see
+reproduce four of the Noise ML-KEM draft's own (see
 [testing](../implementation/testing.md)). Nothing about timing:
 the KEM code is pq-sphinx's, with no constant-time audit, and secrets are not
 zeroized. There is no `net.Conn` wrapper, listener, or interoperation with
 lnd. Model gaps: one message each way, no mid-session compromise, no
-randomness compromise. The shared key with the onion protocol is modelled
-only symbolically; joint security under one IND-CCA key with both
-protocols' decapsulation oracles is unproven.
+randomness compromise. 
 Denial of service is a stated concern: act one is `1 + P + C + 16` bytes and
 costs one decapsulation before anything is authenticated, and no cheaper
 first act or cookie is specified.

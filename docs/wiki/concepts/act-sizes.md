@@ -15,7 +15,7 @@ the spec's, and `Params.ActOneSize` through `Params.ActFourSize` compute
 them. `TestHandshakeAllSchemes` checks every act of every scheme against
 them.
 
-The figures below are the output of `make sizes` on 2026-12-07, which calls
+The figures below are the output of `make sizes` on 2026-12-21, which calls
 the same `Params` methods the handshake uses (selected rows).
 
 | Scheme | P | C | Act 1 | Act 2 | Act 3 | Act 4 | Total |
@@ -31,10 +31,9 @@ The README and the spec have more rows. A handshake happens once per
 connection, so even the largest total is small next to one onion packet; that
 comparison is the design draft's, and it does not give the packet size.
 
-Two sizes bear on open questions. Act one is 2,289 bytes for ML-KEM-768 and
+Two sizes bear on open questions. Act one is 2,421 bytes for the mandatory suite and
 costs the responder one decapsulation before anything is authenticated, which
 is the [denial of service](../open-questions.md) question. And the responder's
-static public key, 1,184 bytes for ML-KEM-768, must reach the initiator
+static public key, 1,250 bytes for the mandatory suite, must reach the initiator
 before act one, which is the [node URI](node-keys-and-discovery.md) question.
-The design draft's hand-worked table matched `make sizes` in every cell
-(stated in the log).
+

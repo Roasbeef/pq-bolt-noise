@@ -20,7 +20,7 @@ other way round. [ADR-002](../../adr/002-noise-draft-x1kmlkem.md) follows it
 in that order and in the protocol name.
 
 It also publishes vectors. None has exactly this repository's cipher, hash
-and empty payloads, so `draft_test.go` reproduces two of them with a second
+and empty payloads, so `draft_test.go` reproduces four of them with a second
 implementation and then compares that implementation with the package; see
 [testing](../implementation/testing.md).
 

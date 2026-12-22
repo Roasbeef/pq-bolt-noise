@@ -1,7 +1,7 @@
 # pq-bolt-noise: design draft
 
-Date: 2026-12-07. Status: draft for the owner to rule on, now implemented.
-Nothing here is proven.
+Date: 2026-12-07. Status: superseded by the spec and ADRs 001 to 004;
+kept for its reasoning. Nothing here is proven.
 
 The wire format this draft led to is specified in
 [spec/pq-transport.md](spec/pq-transport.md), implemented in the package at
@@ -12,15 +12,19 @@ Noise was read; [Corrections](#corrections-after-reading-the-paper) lists
 what changed. On 2026-12-21 the order of act one's two fields was swapped to
 `e, skem` and the pattern renamed X1Kmlkem
 ([ADR-002](adr/002-noise-draft-x1kmlkem.md)); this draft keeps the paper's name
-and order.
+and order. ADR-003 replaced `kem.Scheme` with the package's own `KEM`
+interface, and ADR-004 ruled against two recommendations this draft made:
+the transport and onion keys are separate, and the transport does not follow
+the onion's suite.
 
 This is the transport companion to
 [pq-sphinx](https://github.com/Roasbeef/pq-sphinx). pq-sphinx replaces the
 key blinding in the BOLT 4 onion with one KEM ciphertext per hop. This
-repository does the same job for [BOLT 8](https://github.com/lightning/bolts/blob/master/08-transport.md):
-the handshake that sets up the encrypted link between two nodes. The plan is
-the same as there. Keep everything from the BOLT that still works, replace
-the Diffie-Hellman steps with KEM operations, and write the code against an
+repository does the same job for [BOLT
+8](https://github.com/lightning/bolts/blob/master/08-transport.md): the
+handshake that sets up the encrypted link between two nodes. The plan is the
+same as there. Keep everything from the BOLT that still works, replace the
+Diffie-Hellman steps with KEM operations, and write the code against an
 interface so that the KEM can be swapped.
 
 How each claim below is known is stated next to it. The first version of
@@ -134,10 +138,11 @@ layout of a version byte and a 16-byte tag per act:
 
 The byte columns were first worked out by hand from the public key and
 ciphertext sizes in the pq-sphinx README (1,184 and 1,088 for ML-KEM-768,
-1,232 and 1,136 for the secp384k1 hybrid, 2,720 and 3,072 for
-Kaiburr-1792). `make sizes` now prints them from the code, and every value
-in this table matches its output; the spec has the full table. BOLT 8's total is 166 bytes. The handshake happens once
-per connection, so even the largest row is small next to one onion packet.
+1,232 and 1,136 for the secp384k1 hybrid, 2,720 and 3,072 for Kaiburr-1792).
+`make sizes` now prints them from the code, and every value in this table
+matches its output; the spec has the full table. BOLT 8's total is 166
+bytes. The handshake happens once per connection, so even the largest row is
+small next to one onion packet.
 
 The act four ciphertext is encrypted, as the table assumes. Post Quantum
 Noise encrypts a static-key ciphertext whenever a key is available
@@ -160,10 +165,10 @@ secp256k1 exactly as it is, and add one ephemeral KEM exchange (`e1`,
 `ekem1`). It stays at three acts and changes little. It is not recommended,
 for two reasons. It makes confidentiality post-quantum but leaves both
 sides' authentication resting on secp256k1 alone. And the base-layer
-proposal this work follows
-([Delving 3338](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338))
-is motivated by doubt about secp256k1 against classical attack, which
-makes authentication an immediate concern and not a future one.
+proposal this work follows ([Delving
+3338](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338))
+is motivated by doubt about secp256k1 against classical attack, which makes
+authentication an immediate concern and not a future one.
 
 ## Node identity and keys
 
@@ -180,21 +185,10 @@ signature key cannot decapsulate, so that single key splits:
 The signature key certifies the KEM keys by signing a `node_announcement`
 that carries them.
 
-Open decisions for the owner:
+**One KEM key or two.** Two, and the transport's suite does not follow the
+onion's ([ADR-004](adr/004-mandatory-hybrid-separate-keys.md)).
 
-**One KEM key or two.** pq-sphinx's handoff already lists "BOLT 8 key
-reuse" as open. One key for both transport and onion saves a public key in
-every `node_announcement` (1,184 bytes for ML-KEM-768). The case for it is
-that an IND-CCA KEM stays secure when an attacker has a decapsulation
-oracle, and the two protocols derive their keys under different labels.
-The case against is that this is exactly the kind of cross-protocol claim
-that should be modelled before it is relied on. Recommendation: one key,
-conditional on adding the transport to the pq-sphinx ProVerif model with
-the key shared. That model now exists, as a joint model in this repository
-([shared-key](formal/proverif/shared-key/README.md)); it is symbolic, finds
-no attack, and leaves the computational question open.
-
-**How an initiator learns the responder's static key.** XK needs it before
+**How an initiator learns the responder's static key** (open). XK needs it before
 act one. From gossip that is free. From a node URI it is not: the URI has
 to carry 1,184 bytes or more, where today it carries 33. Three options.
 Carry the whole key in the URI (a binary QR code holds 2,953 bytes, so
@@ -204,10 +198,6 @@ pattern, where the responder sends its key during the handshake. The last
 two give up a property BOLT 8 has today: a responder never reveals its
 identity to a peer that does not already know it. Recommendation: full key
 in the URI, keep XK only.
-
-**Which suite is mandatory.** Tied to the same open decision in pq-sphinx.
-The transport should use the suite the onion uses, so that a node has one
-KEM to implement and audit.
 
 ## What the KEM must provide
 
@@ -225,67 +215,12 @@ scheme that rejects explicitly must be handled so that both failures look
 the same to the peer. pq-sphinx's `kem.Scheme` already requires that every
 ciphertext-dependent failure wraps one error, for this reason.
 
-## Code layout
-
-```text
-pq-bolt-noise/
-  *.go        Package pqnoise: the handshake state machine and the
-              transport cipher. Imports no concrete KEM.
-  params.go   Params: a version byte and a kem.Scheme. The AEAD and the
-              hash are BOLT 8's and are not parameters.
-  docs/       Spec, design, formal model, decision records.
-  testdata/   Handshake vectors, one set per vector KEM.
-```
-
-This is the layout that was built, except that the draft first proposed a
-`Suite` with an AEAD constructor and a hash. Those stayed fixed, since the
-symmetric layer is BOLT 8's.
-
-The package takes a `kem.Scheme`. The recommendation is to import
-`github.com/roasbeef/pq-sphinx/kem` and not to copy it, so that there is one
-lattice implementation and one set of known-answer tests. If a third
-consumer appears, `kem` moves to its own module. The rule from pq-sphinx
-carries over: the handshake package never names a scheme and never
-branches on which one is in use.
-
-The deterministic-seed methods of `kem.Scheme` (`DeriveKeyPair`,
-`Encapsulate` with a seed) are what make byte-exact handshake vectors
-possible, as they did for the onion.
-
-## Verification plan
-
-The same ladder as pq-sphinx, shortest step first:
-
-1. Test vectors for each suite, and a property test that both sides derive
-   the same keys and that every flipped bit in every act fails.
-2. A ProVerif model of pqXK with the properties BOLT 8 relies on: secrecy
-   of transport keys, authentication of the responder after act two,
-   authentication of the initiator after act four, and identity hiding for
-   the initiator. Post Quantum Noise comes with a computational analysis of
-   its patterns; this draft first said symbolic as well, which the paper
-   does not have. The model here checks this protocol, with the BOLT 8
-   framing, symbolically.
-3. The shared-key question above, in a joint model with pq-sphinx's onion.
-   This is built as `docs/formal/proverif/shared-key/`, symbolic only.
-
 ## Not in scope
 
 Changing the transport cipher, the key rotation, or the message framing.
 Padding or traffic analysis defences. Authentication by signature in place
 of `skem`: it would cost a hash-based signature of several kilobytes per
 connection where a KEM ciphertext does the same job in about one.
-
-## Open questions
-
-- Answered: pqXK was recalled correctly, and static-key ciphertexts are
-  encrypted when a key exists. See the corrections below.
-- Answered: act four is its own act and may share a flight with `init`.
-- One static KEM key or two.
-- The node URI format.
-- Whether a responder under load needs a cheaper act one. Decapsulation
-  cost is tens of microseconds for the lattice sets (pq-sphinx benchmarks),
-  so probably not, but act one is 2,289 bytes before anything is
-  authenticated.
 
 ## Corrections after reading the paper
 

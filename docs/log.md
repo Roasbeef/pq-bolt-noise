@@ -278,3 +278,20 @@ narrowed), the node keys, KEM requirements and security properties pages,
 the joint ProVerif model's README and the root README. The version byte stays
 unassigned. No code or vectors change.
 
+
+## [2026-12-21] lint | Documentation review, and a shorter README
+
+Every document outside `docs/raw/` was read against the code and the newer
+decision records. The README is rewritten and shorter, with the mandatory
+suite, the separate keys and ADR-002 to ADR-004. Corrected: the spec said no
+suite was assigned, and now states the mandatory suite as a requirement and
+keeps only the version byte open; the handoff described merged branches and
+the earlier EasyCrypt assumptions; the design draft is marked superseded and
+loses the sections the spec, the code map and ADR-004 replace; ADR-001,
+ADR-003 and ADR-004 have dated addenda. ADR-004's addendum records that the
+EasyCrypt result does not apply as stated to the mandatory suite, which its
+README already said. The open questions page drops the design draft's
+recommendations (#13), which ADR-004 and the design draft's header now
+answer, and gains the EasyCrypt gap and issues #23 and #24. Repeated text is
+cut across the wiki and the formal READMEs. No code, vectors or models
+change. `make check` passes; no formal gate was rerun.

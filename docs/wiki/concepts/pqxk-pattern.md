@@ -31,12 +31,10 @@ becomes the responder's `ekem` in act two. BOLT 8's `se` has no direct
 replacement, which is why there is a fourth act; see
 [initiator authentication](four-acts-and-initiator-authentication.md).
 
-The [paper](../sources/pq-noise-paper.md) calls the pattern pqXK (its Figure 2)
-and sends `skem, e` in the first message. This repository did the same until
-2026-12-21, when [ADR-002](../../adr/002-noise-draft-x1kmlkem.md) moved it to
-the draft's order and name. Both fields are hashed before act one's tag in
-either order, and the ProVerif, Lean and EasyCrypt results are the same for
-both.
+The [paper](../sources/pq-noise-paper.md) calls the pattern pqXK (its Figure
+2) and sends `skem, e` in the first message.
+[ADR-002](../../adr/002-noise-draft-x1kmlkem.md) follows the draft's order.
+Both fields are hashed before act one's tag in either order.
 
 The wire format is this repository's, and it
 differs from the paper's generated pseudocode (Algorithm 16) in several
@@ -51,9 +49,10 @@ disagree with the pseudocode.
 
 That alternative keeps BOLT 8's three acts over secp256k1 and adds one
 ephemeral KEM exchange. ADR-001 rejects it because it leaves the
-authentication of both ends on secp256k1 alone, and the [base-layer proposal](../sources/delving-3338-base-layer.md)
-this work follows is motivated by doubt about secp256k1 against classical
-attack. A hybrid KEM in this pattern keeps the "either half holds" property for
-confidentiality and authentication alike, at no design cost, since pq-sphinx
-already provides the hybrids (see [KEM requirements](kem-requirements.md)).
-This is an argument in the design documents, not a measurement.
+authentication of both ends on secp256k1 alone, and the [base-layer
+proposal](../sources/delving-3338-base-layer.md) this work follows is
+motivated by doubt about secp256k1 against classical attack. A hybrid KEM in
+this pattern is meant to keep the "either half holds" property for
+confidentiality and authentication alike (see [KEM
+requirements](kem-requirements.md)). This is an argument in the design
+documents, not a measurement.

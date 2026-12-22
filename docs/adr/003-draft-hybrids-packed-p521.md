@@ -77,3 +77,8 @@ not check it.
 
 **x-only P-521, as the draft has it.** Ruled out by the owner on 2026-12-21:
 the packed form is the same size and libp521 already provides it.
+
+## Addendum, 2026-12-21
+
+The mandatory suite left open in point 4 is settled by
+[ADR-004](004-mandatory-hybrid-separate-keys.md): `ML-KEM-768+P521packed`.

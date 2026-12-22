@@ -46,3 +46,12 @@ each protocol keeps the format it needs.
 The EasyCrypt result covers the mandatory suite only through its ML-KEM
 half, with the responder's P-521 key given to the adversary. What the P-521
 half adds if ML-KEM breaks is argued, not proven.
+
+## Addendum, 2026-12-21
+
+The last paragraph above says too much. As stated, the EasyCrypt result with
+a failure probability does not apply to the mandatory suite: it assumes that
+Diffie-Hellman key generation always returns, and P-521 rejects a seed with
+probability below 2^-262 (the
+[README](../formal/easycrypt/README.md#which-lemma-applies-to-which-suite)
+has the detail). It covers ML-KEM alone.

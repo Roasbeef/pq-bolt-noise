@@ -1,13 +1,13 @@
 # One static KEM key for the handshake and the onion
 
 A symbolic (Dolev-Yao) model in which each node has one static KEM key pair
-and uses it both as its static key in this repository's X1Kmlkem handshake and
-as its hop key in pq-sphinx's onion. Both protocols run in parallel with an
-unbounded number of sessions of each. It answers the open question in
-[the handoff](../../../next.md) ("one static KEM key or two") as far as a
-symbolic model can. The owner has since ruled for two separate keys
-([ADR-004](../../../adr/004-mandatory-hybrid-separate-keys.md)), so this model
-analyses a configuration the protocol does not use; it is kept for the
+and uses it both as its static key in this repository's X1Kmlkem handshake
+and as its hop key in pq-sphinx's onion. Both protocols run in parallel with
+an unbounded number of sessions of each. It was built to answer whether one
+static KEM key could serve both, as far as a symbolic model can. The owner
+has since ruled for two separate keys
+([ADR-004](../../../adr/004-mandatory-hybrid-separate-keys.md)), so this
+model analyses a configuration the protocol does not use; it is kept for the
 record and as evidence for anyone weighing key sharing again.
 
 A result here is a statement about an abstraction in which the KEM, the

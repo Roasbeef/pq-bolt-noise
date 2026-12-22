@@ -1,6 +1,7 @@
 # ADR-001: pqXK in four acts over pq-sphinx's KEM interface
 
-Date: 2026-12-07. Status: accepted for the draft; the owner has not ruled.
+Date: 2026-12-07. Status: accepted for the draft, amended by ADR-002 and
+ADR-003; the owner has not ruled on the remaining choices (issue 5).
 
 ## Context
 
@@ -76,7 +77,9 @@ change here.
 Act one's two fields have since been swapped, to `e, skem`, and the protocol
 name changed, to follow the Noise project's ML-KEM draft, which calls this
 pattern X1Kmlkem. See [ADR-002](002-noise-draft-x1kmlkem.md). The rest of this
-record stands.
+record stands, except that
+[ADR-003](003-draft-hybrids-packed-p521.md) later the same day replaced
+`kem.Scheme` with the package's own `KEM` interface.
 
 ## Considered and not done
 

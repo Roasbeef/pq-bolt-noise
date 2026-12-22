@@ -2,7 +2,7 @@
 title: KEM requirements and suites
 type: concept
 updated: 2026-12-21
-sources: [docs/adr/003-draft-hybrids-packed-p521.md, docs/adr/002-noise-draft-x1kmlkem.md, docs/spec/pq-transport.md, docs/design.md, docs/adr/001-pqxk-four-acts.md, params.go, machine.go]
+sources: [docs/adr/004-mandatory-hybrid-separate-keys.md, docs/adr/003-draft-hybrids-packed-p521.md, docs/adr/002-noise-draft-x1kmlkem.md, docs/spec/pq-transport.md, docs/design.md, docs/adr/001-pqxk-four-acts.md, params.go, machine.go]
 ---
 
 # KEM requirements and suites
@@ -17,16 +17,15 @@ draft hybrids.
 
 ## What the spec requires of a KEM
 
-It must be IND-CCA secure, produce a fixed-length shared secret of at least
-32 bytes, and have
+It must be IND-CCA secure (for a draft-format hybrid, its ML-KEM half must
+be), produce a fixed-length shared secret of at least 32 bytes, and have
 fixed-length public keys and ciphertexts, since acts carry no length prefix.
 IND-CCA is needed because the static keys answer decapsulation on
 ciphertexts chosen by anyone who can open a connection. Post Quantum Noise's
 theorems use IND-CCA for the static KEMs and IND-CCA with a single query
-(IND-1CCA) for the ephemeral KEM. The design draft first said IND-CPA would
-do for the ephemeral key; that was wrong, and one IND-CCA scheme for both
-satisfies both. Using one KEM for ephemeral and static keys is a choice of
-this repository, not of the paper, which allows three.
+(IND-1CCA) for the ephemeral KEM. One IND-CCA scheme for both satisfies
+both. Using one KEM for ephemeral and static keys is a choice of this
+repository, not of the paper, which allows three.
 
 ## Hybrids
 
@@ -54,16 +53,17 @@ repository's own.
 ## Suites and the protocol name
 
 A suite is a version byte and a KEM (`Params`). The protocol name is
-`Noise_X1Kmlkem_<kem name>_ChaChaPoly_SHA256`, with the name as
-`KEM.Name` returns it less its hyphens, so two suites never derive the same keys and a
+`Noise_X1Kmlkem_<kem name>_ChaChaPoly_SHA256`, with the name as `KEM.Name`
+returns it less its hyphens, so two suites never derive the same keys and a
 peer on a different scheme fails the first tag. The mandatory suite is
-`ML-KEM-768+P521packed` ([ADR-004](../../adr/004-mandatory-hybrid-separate-keys.md)); no
-version byte is reserved; the vectors use version 1 as a placeholder. Whether
-a version other than 0 lets a node that speaks both protocols tell them apart
+`ML-KEM-768+P521packed`
+([ADR-004](../../adr/004-mandatory-hybrid-separate-keys.md)); no version
+byte is reserved; the vectors use version 1 as a placeholder. Whether a
+version other than 0 lets a node that speaks both protocols tell them apart
 is argued in the spec: a BOLT 8 node fails on the first byte of act one. For
-ML-KEM-768 and ML-KEM-1024 the names are those of the
-[Noise ML-KEM draft](../sources/noise-mlkem-draft.md), which also uses `+` to
-join a hybrid's halves. Names for the other schemes are this repository's own;
+ML-KEM-768 and ML-KEM-1024 the names are those of the [Noise ML-KEM
+draft](../sources/noise-mlkem-draft.md), which also uses `+` to join a
+hybrid's halves. Names for the other schemes are this repository's own;
 `TestProtocolName` checks that they are distinct.
 
 ## Failure handling
