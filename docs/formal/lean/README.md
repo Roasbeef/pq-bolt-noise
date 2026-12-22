@@ -64,7 +64,9 @@ types do hold their ciphers.
 The act functions follow `machine.go` call for call: the same order of
 `mixHash`, `mixKey` and AEAD calls, the same counters, the version byte
 checked and the ephemeral and static keys parsed after the tags, as the Go
-code does. That correspondence is by reading. Where the model differs on
+code does. That correspondence was first established by reading; the vector
+check now runs all eight act functions against the Go code's acts (below).
+Where the model differs on
 purpose: every failure is `none`, with no distinction between `ErrActSize`,
 `ErrVersion` and `ErrAuth`; seeds are arguments, where the Go code reads them
 from one `io.Reader`; `parseAct` checks the version and the length together,
@@ -78,7 +80,8 @@ all, plus `Classical.choice` for `message_ops`, which comes from `omega`.
 
 ### Correctness
 
-`handshake_agrees`: for any `KEM`, `AEAD` and `HashOps`, if the three
+`handshake_agrees`: for any `KEM`, any `AEAD` satisfying `AEAD.Correct`,
+and any `HashOps`, if the three
 encapsulations of an honest run succeed and each round trips, then
 `handshake` returns two final states with the initiator's sending cipher
 equal to the responder's receiving cipher and the other way round, the same
@@ -103,8 +106,11 @@ proven, not assumed. So the theorem covers both shapes the Go vectors use:
 a single KEM (ML-KEM-768) and a hybrid of a Diffie-Hellman KEM and ML-KEM.
 
 The AEAD laws used are `enc_length` (a ciphertext is the plaintext plus 16
-bytes) and `dec_enc` (decryption inverts encryption). Both hold of
-ChaCha20-Poly1305.
+bytes), a field of `AEAD`, and `AEAD.Correct` (decryption inverts
+encryption), a hypothesis of the theorems that need it. Both hold of
+ChaCha20-Poly1305. `AEAD.Correct` is a hypothesis rather than a field so that
+the vector check can build a `Suite` on the harness's executable
+ChaCha20-Poly1305, about which it is not proved.
 
 ### Transcript agreement
 
@@ -154,7 +160,7 @@ changed version byte is rejected with no hypothesis.
 The authenticity hypothesis is stated about the specific queries of the two
 acts, not as a law of `AEAD`. A universal law ("no ciphertext but the honest
 one opens") is false of every real AEAD, since anyone can encrypt under any
-key, and contradicts `dec_enc`, which would make every theorem built on it
+key, and contradicts `AEAD.Correct`, which would make every theorem built on it
 vacuous. With `a` the honest act, `Forgery*` is the event an INT-CTXT bound
 covers: a ciphertext accepted under a key and associated data for which the
 honest sender produced a different one, or none. Using that bound needs the
@@ -184,8 +190,8 @@ directions given the cipher equalities of `handshake_agrees`.
 
 `PqNoiseVectors/Check.lean` runs the model's own functions on executable
 SHA-256, HKDF-SHA256 and ChaCha20-Poly1305 (`PqNoiseHarness/`) and compares
-them with `testdata/vectors.json`, for all three vectors (ML-KEM-768,
-DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768):
+them with `testdata/vectors.json`, for all four vectors (ML-KEM-768,
+DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768, ML-KEM-768+P521packed):
 
 | Check | Model function | Against |
 |---|---|---|
@@ -194,6 +200,7 @@ DHKEM-secp384k1+ML-KEM-768, DHKEM-P521+ML-KEM-768):
 | `checkTranscript` | `transcript` | final `h` |
 | `checkSplit` | `Sym.split` | both transport keys |
 | `checkMsgs` | `writeMsg`, `writeAll` of 1002 messages | responder message 0; initiator messages 0, 1, 500, 501, 1000, 1001 |
+| `checkHandshake` | `handshake`: all eight act functions, both ends, on `replayKEM` | the four acts byte for byte; both transport keys and the final `h` on both ends |
 
 The messages cross both key rotations, so they check `Cipher.advance`,
 `Cipher.rotate` and the nonce encoding against the Go code. The harness is
@@ -203,10 +210,24 @@ answers that `gen/main.go` computes with `golang.org/x/crypto`, with
 plaintexts on each side of the 16- and 64-byte block boundaries, plus a
 check that every single-byte change to a sealed message fails to open.
 
-The KEM is not run on the Lean side and the vectors record no shared
-secrets, so the chaining keys after each act, the AEAD tags inside the
-acts, and the act functions of `Handshake.lean` themselves are not checked
-against the code. They are tied to it by reading only.
+The KEM is not run on the Lean side. Each vector records every output the Go
+KEM gave in its run: the static and ephemeral key seeds with their public
+keys, and for each of the three encapsulations the public key, seed,
+ciphertext and shared secret. `replayKEM` answers from that record (a secret
+key is its key seed) and fails on any call not in it, so `checkHandshake`
+passes only if the model makes the same KEM calls as `machine.go`, each seed
+slot paired with the same key, and computes the same acts from the answers: every chaining key,
+every AEAD tag, and the encrypted static key and ciphertext of acts three and
+four. What it does not show is that the KEM's answers are right;
+`TestVectors` checks the record against the Go KEM, and the seeds against
+SHAKE-256.
+
+Mutations run on 2026-12-21 (not kept in the tree): changing one byte of a
+recorded shared secret fails `checkHandshake`, and so does swapping the two
+outputs of `Sym.mixKey`, which every theorem and every other check above
+still accepts. Changing a recorded seed does not fail it, as expected: the
+run and the replay table read the same field, and the seeds are checked on
+the Go side.
 
 ## Call orders: Go and the types
 

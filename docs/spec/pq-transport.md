@@ -657,7 +657,9 @@ the version, the protocol name, the seeds the static keys are derived from,
 the static public keys, the seeds that SHAKE-256 expands into each side's
 randomness (the initiator draws its ephemeral key seed and then the
 encapsulation seed of act one; the responder draws the encapsulation seeds of acts
-two and four), `ck` and `h` after initialization and after each act, the
+two and four), the ephemeral key seed and public key, every encapsulation
+(the key, the seed, the ciphertext and the shared secret of acts one, two
+and four), `ck` and `h` after initialization and after each act, the
 four acts, both transport keys, and transport messages: the responder's
 first message, then the initiator's messages 0, 1, 500, 501, 1000 and 1001
 of 1002 copies of `hello`, which cross both key rotations. The transport

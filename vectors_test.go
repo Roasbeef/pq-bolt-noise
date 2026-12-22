@@ -5,10 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"io"
 	"os"
 	"testing"
 
 	"github.com/roasbeef/pq-bolt-noise/hybrid"
+	"github.com/roasbeef/pq-sphinx/kem"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,6 +30,21 @@ type vectorAct struct {
 
 	// HandshakeHash is h after the act has been processed.
 	HandshakeHash string `json:"handshake_hash"`
+}
+
+// vectorEncap is one encapsulation of the handshake, with everything the
+// KEM computed for it.
+type vectorEncap struct {
+	// PublicKey is the key encapsulated to.
+	PublicKey string `json:"public_key"`
+
+	// Seed is the encapsulation seed, as drawn from the sender's
+	// randomness.
+	Seed string `json:"seed"`
+
+	// Ciphertext and SharedSecret are what Encapsulate returned.
+	Ciphertext   string `json:"ciphertext"`
+	SharedSecret string `json:"shared_secret"`
 }
 
 // vectorMessage is one transport message.
@@ -77,6 +94,18 @@ type vector struct {
 	// randomness: the encapsulation seed of act two, then that of act
 	// four.
 	ResponderRandom string `json:"responder_random"`
+
+	// InitiatorEphemeralSeed is the key seed of the initiator's ephemeral
+	// key, the first bytes of its randomness, and InitiatorEphemeral is
+	// the public key derived from it.
+	InitiatorEphemeralSeed string `json:"initiator_ephemeral_seed"`
+	InitiatorEphemeral     string `json:"initiator_ephemeral"`
+
+	// Encapsulations are those of acts one, two and four, in order: to
+	// the responder's static key, to the initiator's ephemeral key, and
+	// to the initiator's static key. With the key seeds they record every
+	// output of the KEM, so a model without the KEM can replay the run.
+	Encapsulations []vectorEncap `json:"encapsulations"`
 
 	// InitialChainingKey and InitialHandshakeHash are ck and h after the
 	// protocol name, the prologue and the responder's static key.
@@ -161,6 +190,49 @@ func generateVector(t *testing.T, name string, s KEM, version byte,
 			HandshakeHash: hx(i.handshakeHash[:]),
 		})
 	}
+
+	// Redraw the seeds the two machines drew, in the order they drew
+	// them, and redo each KEM operation. Acts one and two carry the
+	// ephemeral key and their ciphertexts in the clear, which ties those to
+	// the run here; the readers must also end where the machines' did, so
+	// the seeds are the ones the run drew. The shared secrets and act
+	// four's ciphertext are tied to the run by the Lean check.
+	initR, respR := shake(initRand), shake(respRand)
+	eSeed := readN(t, initR, s.KeySeedSize())
+	eph, err := s.DeriveKeyPair(eSeed)
+	require.NoError(t, err)
+	v.InitiatorEphemeralSeed = hx(eSeed)
+	v.InitiatorEphemeral = hx(eph.Public().Bytes())
+
+	encs := []struct {
+		pk   kem.PublicKey
+		rand io.Reader
+	}{
+		{respStatic.Public(), initR},
+		{eph.Public(), respR},
+		{initStatic.Public(), respR},
+	}
+	for i, e := range encs {
+		seed := readN(t, e.rand, s.EncapSeedSize())
+		ct, ss, err := s.Encapsulate(e.pk, seed)
+		require.NoError(t, err)
+
+		// Acts one and two carry their ciphertext in the clear.
+		if i < 2 {
+			require.True(t, bytes.Contains(mustHex(t, v.Acts[i].Act), ct))
+		}
+
+		v.Encapsulations = append(v.Encapsulations, vectorEncap{
+			PublicKey:    hx(e.pk.Bytes()),
+			Seed:         hx(seed),
+			Ciphertext:   hx(ct),
+			SharedSecret: hx(ss),
+		})
+	}
+	require.True(t, bytes.Contains(mustHex(t, v.Acts[0].Act),
+		eph.Public().Bytes()))
+	require.Equal(t, readN(t, p.initiator.rand, 32), readN(t, initR, 32))
+	require.Equal(t, readN(t, p.responder.rand, 32), readN(t, respR, 32))
 
 	v.InitiatorSendKey = hx(p.initiator.sendCipher.secretKey[:])
 	v.ResponderSendKey = hx(p.initiator.recvCipher.secretKey[:])

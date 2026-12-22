@@ -68,10 +68,10 @@ def Sym.split (s : Sym) : Cipher × Cipher :=
 
 /-- What `encryptAndHash` produces, `decryptAndHash` accepts, and the two
 end in the same state. -/
-theorem Sym.decrypt_encrypt (A : AEAD) (s : Sym) (pt : Bytes) :
+theorem Sym.decrypt_encrypt (A : AEAD) (hA : A.Correct) (s : Sym) (pt : Bytes) :
     s.decryptAndHash A.toAeadOps H (s.encryptAndHash A.toAeadOps H pt).1 =
       some (pt, (s.encryptAndHash A.toAeadOps H pt).2) := by
-  simp [Sym.decryptAndHash, Sym.encryptAndHash, A.dec_enc]
+  simp [Sym.decryptAndHash, Sym.encryptAndHash, hA _ _ _ _]
 
 /-- The ciphertext `encryptAndHash` produces has the tag's extra length. -/
 theorem Sym.encrypt_length (A : AEAD) (s : Sym) (pt : Bytes) :

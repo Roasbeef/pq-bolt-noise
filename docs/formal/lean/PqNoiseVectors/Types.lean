@@ -13,6 +13,13 @@ structure Act where
   ck : String
   h : String
 
+/-- One encapsulation: the key, the seed, and what the KEM returned. -/
+structure Encap where
+  pk : String
+  seed : String
+  ct : String
+  ss : String
+
 /-- One transport message. -/
 structure Msg where
   fromInitiator : Bool
@@ -27,7 +34,13 @@ structure Vector where
   protocolName : String
   pkSize : Nat
   ctSize : Nat
+  initKeySeed : String
+  respKeySeed : String
+  initiatorStatic : String
   responderStatic : String
+  ephSeed : String
+  ephemeral : String
+  encs : List Encap
   initCk : String
   initH : String
   acts : List Act

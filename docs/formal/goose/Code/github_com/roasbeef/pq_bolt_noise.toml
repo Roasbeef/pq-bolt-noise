@@ -1,0 +1,2 @@
+translate = ["*"]
+imports = ["crypto/cipher", "crypto/sha256", "encoding/binary", "golang.org/x/crypto/chacha20poly1305", "golang.org/x/crypto/hkdf", "fmt", "io", "github.com/roasbeef/pq-sphinx/kem", "crypto/rand", "errors", "strings", "math"]

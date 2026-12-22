@@ -119,7 +119,7 @@ def hybridCorrect (A B : CorrectKEM) (comb : Bytes → Bytes → Bytes → Bytes
 /-- **Correctness for a hybrid, conditional form.** The hypotheses are the
 round trips of each half of each of the three encapsulations. -/
 theorem handshake_agrees_hybrid (KA KB : KEM) (comb : Bytes → Bytes → Bytes → Bytes)
-    (A : AEAD) (H : HashOps) (version : UInt8) (name : Bytes)
+    (A : AEAD) (hA : A.Correct) (H : HashOps) (version : UInt8) (name : Bytes)
     (si sr : KeyPair (hybrid KA KB comb)) (σ : Seeds)
     {epk : (hybrid KA KB comb).PublicKey} {esk : (hybrid KA KB comb).SecretKey}
     (hE : (hybrid KA KB comb).keygen σ.eKey = some (epk, esk))
@@ -136,7 +136,7 @@ theorem handshake_agrees_hybrid (KA KB : KEM) (comb : Bytes → Bytes → Bytes 
     ∃ i r acts, handshake S si sr σ = some (i, r, acts) ∧
       i.tr.send = r.tr.recv ∧ i.tr.recv = r.tr.send ∧ i.tr.h = r.tr.h ∧
       r.rsClaimed = si.pk ∧ i.rs = sr.pk :=
-  handshake_agrees ⟨hybrid KA KB comb, A, H, version, name⟩ si sr σ hE h1 h2 h4
+  handshake_agrees ⟨hybrid KA KB comb, A, H, version, name⟩ hA si sr σ hE h1 h2 h4
     (hybrid_roundTrips comb rt1a rt1b) (hybrid_roundTrips comb rt2a rt2b)
     (hybrid_roundTrips comb rt4a rt4b)
 

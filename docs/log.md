@@ -202,3 +202,68 @@ passed with the check removed; the tests now use empty inputs and a key from
 a twin instance, and a mutation run killed all seven removals. The draft
 hybrid joined the bit flip schemes. `hybrid` coverage is 93.9%.
 
+
+## [2026-12-21] change | Goose workspace with first body proofs
+
+Added `docs/formal/goose`, a Goose translation of the package checked
+against a pinned Perennial (`4b18a8f4bb14e57a2eec31007f881afa45711f2e`,
+Lean 4.34.1), following libp521's `lean-goose` layout. `check.sh`, run by
+`make goose PERENNIAL=...` and not part of `make check`, regenerates the
+translation and compares it byte for byte, compiles the needed Lean model
+files under Perennial's Lean, compiles the proofs, and runs an axiom audit.
+Proved: `nonceBytes` (tied to `Harness.nonce`), `advance` (tied to
+`Cipher.advance`, with `rotateKey` taken as a specified callee),
+`checkAct`, `expect` and `finish`. Trusted: the four interface-only
+packages, `RotateKeySpec`, `noiseReady` and the package initializer. The
+`kem` config is pq-sphinx's, copied unchanged. One run took 30.395 s of wall
+time with Perennial already built.
+
+## [2026-12-21] change | The Lean model runs the handshake against the vectors
+
+Each vector now records every KEM output of its run: the ephemeral key seed
+and public key, and for the encapsulations of acts one, two and four the key,
+seed, ciphertext and shared secret (88 added lines in `testdata/vectors.json`,
+none removed; acts unchanged). The Lean check replays them through
+`replayKEM` and runs `handshake`, all eight act functions, which gives the
+four Go acts byte for byte and the recorded transport keys and final hash on
+both ends. To build a `Suite` on the executable ChaCha20-Poly1305, `dec_enc`
+moved out of `AEAD` into the hypothesis `AEAD.Correct` of the theorems that
+use it. A swap of `mixKey`'s two outputs, which every theorem and earlier
+check accepted, now fails the build.
+
+## [2026-12-21] change | The EasyCrypt games in VCVio
+
+Added `docs/formal/vcvio/`, a Lean 4.36.0 workspace on the VCVio commit
+libp521's `lean-vcv` pins, with its dependencies copied from there rather
+than fetched. It restates the KX game, the IND-CCA, `IkmGame` and `MuGame`
+assumptions, the key schedules and the reductions of the EasyCrypt proof,
+and proves three of its eight game steps again: `hop_final`, `hopA` and
+`hop_sched`. The other five (`hop_kem`, `hopB` to `hopE`) are stated as
+propositions, and `initiator_key_secrecy_of_hops` derives the restated
+target from them. An axiom check in the build found only `propext`,
+`Classical.choice` and `Quot.sound` under all thirteen listed theorems. A
+build of the workspace's own modules took 30.7 seconds of wall time.
+`make vcvio` runs it and is not part of `make check`. `make doc-check` now
+skips `.lake` directories, which hold third-party Markdown.
+
+## [2026-12-21] change | The three formal workspaces merged and described
+
+The branches `goose-workspace` and `vcv-workspace` were merged into
+`lean-goose-vcv`. On the merged tree `make check`, `make lean`,
+`make goose PERENNIAL=../perennial-goose` (30.2 s) and `make vcvio` pass.
+The handoff, the README and AGENTS.md now describe both workspaces, and the
+handoff's next step is the Goose proofs of the acts and the five unproved
+VCVio steps.
+
+## [2026-12-21] change | Review fixes for the formal workspaces
+
+Two read-only reviews of pull request #22 found no check that cannot fail and
+no hypothesis that empties a theorem. Fixed from them: a module doc in
+`Handshake.lean` and one in the Goose `PkgInit.lean` that predated this
+branch's checks, the wiki overview and security-properties pages, the
+wording of what the replay check shows about seeds, `AEAD.Correct` in the
+correctness summaries, `kem` in the handoff's trusted list, and the VCVio
+README's lead-in to its table. `TestVectors` now also requires both readers
+to end where the machines' did, so an extra draw fails `make check` and not
+only `make lean`; a late extra draw on the responder's reader fails it.
+
