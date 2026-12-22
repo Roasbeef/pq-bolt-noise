@@ -63,17 +63,17 @@ protocol keeps the two keys separate
 ([ADR-004](../../adr/004-mandatory-hybrid-separate-keys.md)), so that is not
 the deployed configuration either way.
 
-## Machine-checked work being ported
+## Other machine-checked work
 
-The [Lean model](../../formal/lean/README.md), the [EasyCrypt
-proof](../../formal/easycrypt/README.md), the [Goose
-workspace](../../formal/goose/README.md) and the [VCVio
-workspace](../../formal/vcvio/README.md) were built for draft 0's
-`X1Kmlkem`: functional statements over abstract primitives in Lean and
-Goose, and one computational key secrecy property in EasyCrypt and VCVio.
-They are being ported to the new pattern, and this page does not summarize
-them until that is done. Each README says what it covers and for which
-pattern.
+The [Lean model](../../formal/lean/README.md) and the [Goose
+workspace](../../formal/goose/README.md) are ported to `X1X1psk0+mlkem`.
+Both are functional statements over abstract primitives, not security
+properties: Lean shows the acts agree and refuse altered input, and a key
+whose id differs, and Goose proves some of the Go function bodies. The
+[EasyCrypt proof](../../formal/easycrypt/README.md) and the [VCVio
+workspace](../../formal/vcvio/README.md), one computational key secrecy
+property, are still of draft 0's `X1Kmlkem` and say nothing about the
+current pattern until they are ported. Each README says what it covers.
 
 As a limit of any such analysis and not a rule of the spec: because the
 responder may send transport messages with act four, a key
@@ -82,7 +82,7 @@ proof has to be a channel-security statement.
 
 ## Tested
 
-`make check` on 2026-12-21 passes, with coverage at 99.5% of the handshake
+`make check` on 2026-12-21 passes, with coverage at 99.7% of the handshake
 package's statements. The tests, fuzz targets and vectors are on the
 [testing](../implementation/testing.md) page. They check the code against
 this repository's reading of the spec, against four of the Noise ML-KEM

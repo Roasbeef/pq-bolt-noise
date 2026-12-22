@@ -293,7 +293,13 @@ func TestImpostorVictimKey(t *testing.T) {
 		// wrong secret, and the static key does not open.
 		require.ErrorIs(t, m.RecvActThree(act), ErrAuth)
 
-		// Its best act four is built without act three's secret.
+		// Its best act four is built without act three's secret. The
+		// rest of act three goes into its transcript first, so the
+		// only thing it gets wrong is the key.
+		first := 1 + s.CiphertextSize() + macSize
+		second := first + s.PublicKeySize() + macSize
+		m.mixHash(act[first:second])
+		m.mixHash(act[second:])
 		m.mixKey(make([]byte, 32))
 		forged := []byte{testVersion}
 		forged = append(forged, m.encryptAndHash(make([]byte,

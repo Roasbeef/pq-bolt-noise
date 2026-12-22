@@ -675,7 +675,9 @@ by the claimed initiator's static key. This is why
 under a key derived from the transport id and from `r`, which is sent in the
 clear. Anyone who records act one can try every transport id it knows, the
 whole of the gossip graph included, and learn which node was dialed. BOLT #8
-and `X1Kmlkem` give a watcher no such test. For an announced node the
+and `X1Kmlkem` give a watcher no such test (argued, not checked: for
+`X1Kmlkem` it assumes an ML-KEM ciphertext does not reveal the key it was
+made for). For an announced node the
 address usually says as much; it matters most where the address does not
 identify the node, as behind a shared proxy.
 
@@ -699,7 +701,10 @@ hybrids combine their halves with a PRF over both ciphertexts, and their
 responder two `HKDF` calls and an AEAD check, on 1,283 bytes for the
 mandatory suite, and gets nothing back. A peer that knows it, which for an
 announced node is anyone, makes the responder encapsulate once and send
-2,437 bytes before anything is authenticated. No cookie is specified.
+2,437 bytes before anything is authenticated. So does anyone who replays an
+act one it recorded, since the responder keeps no replay state; it learns
+nothing from the answer, as it lacks the ephemeral key. No cookie is
+specified.
 
 ## Choices this document makes
 
