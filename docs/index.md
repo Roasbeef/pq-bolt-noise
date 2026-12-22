@@ -41,7 +41,7 @@ history is in [log.md](log.md).
 - [The BOLT 8 symmetric layer](wiki/concepts/bolt8-symmetric-layer.md): what is kept byte for byte and how that is tested.
 - [KEM requirements and suites](wiki/concepts/kem-requirements.md): IND-CCA, hybrids, the protocol name, decapsulation failures.
 - [SEEC randomness hardening](wiki/concepts/seec.md): the recommended, local, argued-not-proven reader.
-- [Node keys and how a peer's key is learned](wiki/concepts/node-keys-and-discovery.md): the key split, gossip, the URI problem, one key or two.
+- [Node keys and how a peer's key is learned](wiki/concepts/node-keys-and-discovery.md): the key split, gossip, the URI problem, and why the transport and onion keys are separate.
 - [Security properties](wiki/concepts/security-properties.md): what is argued, modelled, tested, and not checked.
 
 ## Wiki: implementation

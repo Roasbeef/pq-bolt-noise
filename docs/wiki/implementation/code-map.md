@@ -32,9 +32,10 @@ runs under `go test` with its output checked.
 
 `make check` runs gofmt, `go vet`, the race tests, the coverage run and the
 doc check. The race run and the coverage run are separate commands, as in
-pq-sphinx. `make fuzz`, `make sizes`, `make vectors`, `make proverif`,
-`make proverif-shared-key`, `make lean` and `make easycrypt` are separate; `make vectors` is run on purpose after an intended wire format
-change, never to make a test pass.
+pq-sphinx. `make fuzz`, `make sizes`, `make vectors`, `make proverif`, `make
+proverif-shared-key`, `make lean`, `make easycrypt`, `make goose` and `make
+vcvio` are separate; `make vectors` is run on purpose after an intended wire
+format change, never to make a test pass.
 
 ## The doc check
 

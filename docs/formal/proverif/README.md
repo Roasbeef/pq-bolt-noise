@@ -135,8 +135,8 @@ outside the model.
 **One honest key per role, plus two initiators in the equivalence.** The
 model does not share a static key between this protocol and pq-sphinx's
 onion. The joint model in [shared-key](shared-key/README.md) does, and
-runs both protocols under one key; it finds no attack symbolically, and the
-computational cross-protocol question stays open.
+runs both protocols under one key; it finds no attack symbolically. ADR-004
+keeps the keys separate, so the protocol does not depend on it.
 
 **Identity hiding is against an attacker without `skR`.** An attacker that
 holds the responder's static key can decrypt act three, as in BOLT 8.

@@ -1,7 +1,8 @@
 # The EasyCrypt games in VCVio
 
-This workspace restates the games of the [EasyCrypt proof](../easycrypt/README.md)
-in Lean 4 with [VCVio](https://github.com/Verified-zkEVM/VCVio/tree/a67dc14a18c8fb0327b8d23d7207652d5f318c29),
+This workspace restates the games of the [EasyCrypt
+proof](../easycrypt/README.md) in Lean 4 with
+[VCVio](https://github.com/Verified-zkEVM/VCVio/tree/a67dc14a18c8fb0327b8d23d7207652d5f318c29),
 and proves three of that proof's eight game steps again. The other five are
 stated and not proved here. The target statement, initiator key secrecy, is
 proved here only from those five as hypotheses.
@@ -18,18 +19,13 @@ others and says nothing about whether ML-KEM or HKDF meet the assumptions.
 part of `make check`. The workspace pins Lean 4.36.0 and the same VCVio
 commit as libp521's `lean-vcv` workspace, and `lake-manifest.json` is that
 workspace's manifest with the package renamed, so the two resolve to the
-same Mathlib and VCVio revisions. The dependencies were not fetched for
-this workspace: `.lake/packages` was copied from libp521's built
-`lean-vcv/.lake/packages` with `cp -c -R`, which makes copy-on-write clones
-on APFS. On another machine, `lake exe cache get` fetches the Mathlib cache
-and `lake build` builds the rest.
+same Mathlib and VCVio revisions. `lake exe cache get`
+fetches the Mathlib cache and `lake build` builds the rest.
 
 With the dependencies built, building this workspace's own modules (the
 ten files under `PqNoiseVCV/` and the root) from an empty `.lake/build`
 took 30.7 seconds of wall time on 2026-12-21, measured with
-`time -p make vcvio`. A few VCVio modules
-that libp521 does not import, among them its PRF and KEM files, were built
-here once before that and were not timed.
+`time -p make vcvio`. 
 
 `PqNoiseVCV/Axioms.lean` fails the build if any listed theorem depends on
 an axiom other than `propext`, `Classical.choice` and `Quot.sound`. A

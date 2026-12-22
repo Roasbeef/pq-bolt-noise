@@ -1,7 +1,7 @@
 ---
 title: The ProVerif model
 type: implementation
-updated: 2026-12-08
+updated: 2026-12-21
 sources: [docs/formal/proverif/README.md, docs/formal/proverif/run.sh, docs/formal/proverif/pqxk.pv, docs/formal/proverif/hiding.pv, docs/next.md]
 ---
 
@@ -34,14 +34,14 @@ forward-secret against an attacker who claimed the initiator's key and later
 obtains it; the spec's Authentication section limits that flight in response.
 Four broken variants (skip act two's tag check, leave act four's secret out of
 the chaining key, accept the initiator after act three, send act three's key
-in the clear) each fail the matching property. A variant that left act one's
-static secret out of the chaining key did not terminate in ten minutes and was
-replaced. A variant in which a handshake key becomes public can saturate
-without end; give a broken variant a time limit and have it break one check.
+in the clear) each fail the matching property. 
 
 ## Limits
 
 One message each way, so rotation is not modelled. Static keys are revealed
-only after every session, and ephemeral keys and randomness never, so SEEC is
-outside the model. One honest key per role, and no key shared with the onion. A separate joint model, [docs/formal/proverif/shared-key](../../formal/proverif/shared-key/README.md), shares one static KEM key with the onion.
-Identity hiding holds against an attacker without the responder's static key.
+only after every session, and ephemeral keys and randomness never, so SEEC
+is outside the model. One honest key per role, and no key shared with the
+onion. A separate joint model,
+[docs/formal/proverif/shared-key](../../formal/proverif/shared-key/README.md),
+shares one static KEM key with the onion. Identity hiding holds against an
+attacker without the responder's static key.

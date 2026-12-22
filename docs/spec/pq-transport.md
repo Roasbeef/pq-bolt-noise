@@ -1,8 +1,9 @@
 # Encrypted and Authenticated Transport with KEMs (X1Kmlkem)
 
-Status: draft 0, 2026-12-07, revised 2026-12-21. Intended as the KEM counterpart of BOLT #8.
-Nothing here is deployed, no suite or version byte is assigned, and no
-security proof exists (see [Security considerations](#security-considerations)).
+Status: draft 0, 2026-12-07, revised 2026-12-21. Intended as the KEM
+counterpart of BOLT #8. Nothing here is deployed, no version byte is
+assigned, and no security proof exists (see [Security
+considerations](#security-considerations)).
 
 The reference implementation is the Go package at the root of this
 repository. Where this text and the code disagree, that is a bug in one of
@@ -156,6 +157,16 @@ but encode P-521 points differently, so they carry a name of their own.
 Every other KEM, including the hybrids of pq-sphinx, which order and combine
 their halves differently from the draft, is an extension by this document.
 
+The mandatory suite is `ML-KEM-768+P521packed`
+([ADR-004](../adr/004-mandatory-hybrid-separate-keys.md)): every
+implementation MUST support it. Other suites are optional.
+
+**Open.** No version byte is reserved. The reference implementation takes
+the version and the KEM as parameters, and its test vectors use version 1 as
+a placeholder. A version other than 0 makes a BOLT #8 node fail on the first
+byte of act one, as BOLT #8 requires of an unknown version, and lets a node
+that speaks both protocols tell them apart from the first byte.
+
 ## Hybrid KEMs
 
 A hybrid follows the Noise ML-KEM draft: ML-KEM first, then a
@@ -194,13 +205,6 @@ why these suites carry the name `P521packed`.
 |---|---:|---:|---:|
 | `MLKEM768+P521packed` | 1,184 + 66 = 1,250 | 1,088 + 66 = 1,154 | 32 + 66 = 98 |
 | `MLKEM1024+P521packed` | 1,568 + 66 = 1,634 | 1,568 + 66 = 1,634 | 32 + 66 = 98 |
-
-**Open.** No suite is assigned and no version byte is reserved. The
-reference implementation takes the version and the KEM as parameters, and
-its test vectors use version 1 as a placeholder. A version other than 0
-makes a BOLT #8 node fail on the first byte of act one, as BOLT #8 requires
-of an unknown version, and lets a node that speaks both protocols tell them
-apart from the first byte.
 
 ## Cryptographic functions
 
@@ -554,31 +558,24 @@ which of two initiators connected. Deliberately broken variants fail the
 matching queries. A result in that model says nothing about a quantum
 attacker or about the real primitives, and is not a proof.
 
-**Further formal work covers narrower or adjacent questions.** None of it
-is a proof that this protocol is secure. A Lean model of the handshake
-([docs/formal/lean](../formal/lean/README.md)) proves functional
-statements over abstract primitives: both ends agree after an honest run
-given KEM round trips, two different sets of acts with the same final hash
-imply a named hash collision, the version bytes are not hashed, an altered
-act is accepted only through a named hash collision or AEAD forgery, and
-the transport nonce and rekey schedule hold; it states no security
-property. An EasyCrypt proof
-([docs/formal/easycrypt](../formal/easycrypt/README.md)) shows, for
-classical adversaries and one session on each side, that the initiator's
-transport keys cannot be told from random while the responder's static
+**Further formal work covers narrower questions, and none of it proves this
+protocol secure.** The [Lean model](../formal/lean/README.md) proves
+functional statements over abstract primitives and no security property. The
+[EasyCrypt proof](../formal/easycrypt/README.md) shows, for classical
+adversaries and one session on each side, that the initiator's transport
+keys at acceptance cannot be told from random while the responder's static
 ML-KEM key is secret, under ML-KEM's IND-CCA security and two assumptions on
-HKDF, with the responder's Diffie-Hellman key given to the adversary; it
-says nothing about authentication, forward secrecy or the responder's keys,
-and its own page lists which suites it applies to. A joint ProVerif model
-([docs/formal/proverif/shared-key](../formal/proverif/shared-key/README.md))
-uses one static KEM key for this handshake and pq-sphinx's onion and finds
-no cross-protocol attack in the symbolic model; ADR-004 keeps the two keys
-separate, so that sharing is not part of this protocol. As a limit of these analyses and not a rule of this document:
-because the responder may send transport messages in the same flight as
-act four, a key indistinguishability statement can hold only up to the
-initiator's acceptance, before either transport key has encrypted
-anything, so a full analysis of this protocol has to be a channel-security
-statement.
+HKDF. It says nothing about authentication, forward secrecy or the
+responder's keys, and as stated it does not apply to the mandatory suite,
+since P-521 key generation can reject a seed. A
+[joint ProVerif model](../formal/proverif/shared-key/README.md) of one key
+shared with pq-sphinx's onion analyses a configuration ADR-004 rules out.
+
+As a limit of these analyses and not a rule of this document: because the
+responder may send transport messages in the same flight as act four, a key
+indistinguishability statement can hold only up to the initiator's
+acceptance, before either transport key has encrypted anything, so a full
+analysis of this protocol has to be a channel-security statement.
 
 **The responder's first flight is not forward-secret against an impostor.**
 The model finds this, and it follows from the pattern: a message the
@@ -599,9 +596,10 @@ broken is argued, not proven; it would need a Diffie-Hellman assumption.
 pq-sphinx's hybrids combine their halves with a PRF over both ciphertexts,
 and their "either half" property is prose in the pq-sphinx specification.
 
-**Denial of service.** Act one costs the responder one decapsulation and is
-`1 + P + C + 16` bytes before anything is authenticated: 2,289 bytes for
-ML-KEM-768. No cheaper first act or cookie is specified.
+**Denial of service.** Act one costs the responder one decapsulation (for a
+hybrid, an ML-KEM decapsulation and a DH) and is `1 + P + C + 16` bytes
+before anything is authenticated: 2,421 bytes for the mandatory suite. No
+cheaper first act or cookie is specified.
 
 ## Choices the source does not settle
 
@@ -668,16 +666,15 @@ X1Kmlkem vectors: ML-KEM-768 and ML-KEM-1024 alone, `MLKEM768+P521` and
 `MLKEM1024+P521`. They use BLAKE2s or SHA-256, another prologue and
 non-empty payloads, three use AES-GCM, and the two hybrids use the draft's
 x-only P-521, so they are not handshakes of this protocol. The hybrid
-vectors are reproduced with the reference implementation's `hybrid`
-construction over a test-only x-only P-521, which checks the order of the
-halves and the concatenation of the secrets. The reference implementation's tests reproduce
-them with a separate implementation of the pattern, and check that the
-separate implementation and this one agree when given this protocol's
-parameters.
+vectors run through the reference implementation's `hybrid` construction over
+a test-only x-only P-521, which checks the order of the halves and the
+concatenation of the secrets. The tests reproduce all four with a separate
+implementation of the pattern, then check that it agrees with this one under
+this protocol's parameters.
 
 The vectors exercise the KEM through its deterministic, seeded algorithms
 (`DeriveKeyPair` and `Encapsulate` with a seed), which the reference
-implementation's `kem.Scheme` exposes.
+implementation's `KEM` interface exposes.
 
 ## References
 

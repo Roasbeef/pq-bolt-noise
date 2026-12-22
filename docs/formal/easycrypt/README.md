@@ -57,8 +57,8 @@ below is a judgment about what a proof of that kind has to handle, not a
 comparison with the paper's proof line by line. The fourth column says
 what the lemmas in this directory do about the point.
 
-The first seven rows are the spec's own table, "Choices the source does not
-settle". Rows 8 to 13 were found while writing the model: they are places
+Rows 1 to 7 and 13 are the spec's own table, "Choices the source does not
+settle". Rows 8 to 12 were found while writing the model: they are places
 where the spec follows BOLT 8 and the paper's pattern has nothing of the
 kind. Row 14 comes from the Noise ML-KEM draft's hybrids.
 
@@ -68,7 +68,7 @@ kind. Row 14 comes from the Noise ML-KEM draft's hybrids.
 | 2 | Act three | Two AEAD calls under `temp_k2`: the static key at nonce 1, an empty payload at nonce 2. | One AEAD call over both. | As the spec, with the AEAD abstract. | Little. A proof needs the AEAD to stay secure for four uses of `temp_k2` at distinct nonces instead of three. The extra tag adds one more forgery case to an authentication argument. |
 | 3 | End of act four | A tag under `temp_k3`, then `Split`: the transport keys are `HKDF(ck, zero)`. The responder may send transport messages in the same flight as act four. | The transport keys come straight from the last `MixKey`, and the fourth message's payload is under one of them. | The tag and the split are as the spec, and are the third level of the key schedule in `Schedule.ec`. The responder's split and anything it sends afterwards are left out. | Yes, to the shape of a proof. The transport keys are one more PRF step away, and the confirmation tag is under a key that is independent of them once HKDF is replaced by a random function. The contrast with the paper is smaller than it looks: in both layouts the responder may encrypt under a transport key before the initiator has accepted, in Algorithm 16 inside the fourth message and in the spec right after it. A key indistinguishability statement holds only for a run in which that has not happened, which is the run modelled here. |
 | 4 | Prologue and the responder's static key | Both hashed into `h` before act one. | The prose says both are hashed. Algorithm 16 hashes neither. | Abstract: `h0` is any function of the responder's key. Nothing is assumed about it. | Not for key secrecy. Yes for authentication: the tags bind the responder's key only through `h`, so a proof that the initiator and responder agree on who the responder is needs this hash, and needs the hash to be collision resistant. |
-| 5 | KEMs per role | One KEM for static and ephemeral keys. | Up to three, with IND-CCA for the static ones and IND-1CCA for the ephemeral one. | One hybrid KEM. Only the ML-KEM half of the responder's static key pair is used as a secret. | Not by itself. The key pairs are still independent, and IND-CCA implies IND-1CCA. It would matter if one key pair served two roles or two protocols. Whether the transport static key is also the pq-sphinx onion key is open in `docs/next.md`; a shared key gives the adversary a second decapsulation service that this proof does not include. A symbolic joint model is in [../proverif/shared-key](../proverif/shared-key/README.md); the computational question is open. |
+| 5 | KEMs per role | One KEM for static and ephemeral keys. | Up to three, with IND-CCA for the static ones and IND-1CCA for the ephemeral one. | One hybrid KEM. Only the ML-KEM half of the responder's static key pair is used as a secret. | Not by itself. The key pairs are still independent, and IND-CCA implies IND-1CCA. It would matter if one key pair served two roles or two protocols. ADR-004 keeps the transport and onion keys separate, so this does not arise; a symbolic model of the shared-key case is in [../proverif/shared-key](../proverif/shared-key/README.md). |
 | 6 | SEEC | Recommended, not required, and local. | Every algorithm uses SEEC, and the theorems are stated with it. Table 2 gives different stages without it. | Not modelled. Every random value is fresh and uniform. | Yes. The paper's results with SEEC do not apply to an implementation that does not use it, and its bad-randomness guarantees are lost. The lemmas here assume good randomness throughout. |
 | 7 | Algorithm 16's receive function for message two | Not followed. | Decrypts the `ekem` ciphertext under `temp_k1`, which its own send function does not encrypt. | As the spec. | No. It is taken to be an error in the generated pseudocode. |
 | 8 | Version byte | The first byte of every act. Compared with the suite's version and never hashed. | No such byte. | Left out of the model. | Not for one suite: a changed byte only aborts. It could matter once a node speaks more than one version. The KEM name is in the protocol name and so in `h`, but the version byte is in neither, so two versions that shared a protocol name could not be told apart by the transcript hash. |
@@ -419,17 +419,16 @@ So, strictly:
 | A DHKEM alone | Applies through the trivial instance if encapsulation is treated as a sub-distribution; perfect correctness holds given the group laws. | Does not apply as stated: encapsulation can reject a seed. |
 | pq-sphinx's combiner hybrid of a DHKEM with ML-KEM | Does not apply: not perfectly correct. | Does not apply as stated, for the same reason as the DHKEM. |
 
-The draft's hybrid is the row that matters most, and the gap is the same
-one the earlier version of this page described for the DHKEM: a rejected
-seed. Removing `dkg_ll` and `enc_ok_ll` was looked at and left. The
-responder encapsulates inside two oracles, to keys the adversary chooses,
-and the up-to-bad rule needs those oracles to terminate once the failure
-event has happened. The correctness game says nothing about encapsulation
-to a key that was not honestly generated, so that probability cannot be
-charged to it. Covering the hybrids exactly needs either a separate term
-for the probability that an encapsulation returns nothing, with its own
-failure event tracked through both oracles, or a proof that avoids the
-termination hypothesis. Neither was done.
+The draft's hybrid is the mandatory suite, and the gap is a rejected seed.
+Removing `dkg_ll` and `enc_ok_ll` was looked at and left. The responder
+encapsulates inside two oracles, to keys the adversary chooses, and the
+up-to-bad rule needs those oracles to terminate once the failure event has
+happened. The correctness game says nothing about encapsulation to a key
+that was not honestly generated, so that probability cannot be charged to
+it. Covering the hybrids exactly needs either a separate term for the
+probability that an encapsulation returns nothing, with its own failure
+event tracked through both oracles, or a proof that avoids the termination
+hypothesis. Neither was done.
 
 For every suite the first two terms of the bound are the IND-CCA advantage
 of the ML-KEM half alone, in the single key pair, single challenge game.
@@ -528,9 +527,8 @@ quantum program logic.
 
 ## Not done
 
-- **Authentication, and with it the secrecy of keys across sessions with different transcripts.** This is the larger half of a proof of the handshake, and the part the paper's theorems are mostly about.
-- **The Diffie-Hellman half's contribution.** Secrecy when ML-KEM is broken needs a Diffie-Hellman assumption and a different reduction.
-- **Forward secrecy and the ephemeral KEM.**
+The table above lists the properties not covered. Beyond those:
+
 - **The hybrid suites exactly.** See [Which lemma applies to which suite](#which-lemma-applies-to-which-suite).
 - **The trivial Diffie-Hellman instance in EasyCrypt.** That the lemmas cover ML-KEM alone is argued, not checked.
 - **Multi-key to single-key PRF, and many-query to one-query `Ikm`.** The bound is stated in the multi-key and multi-query games.
